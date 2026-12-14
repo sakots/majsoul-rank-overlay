@@ -22,13 +22,27 @@ var content = new Rectangle(0, 45, 2563, 1439);
 var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
 
+using (var offset = OffsetWithinCapture(four))
+{
+    var (reading, geometry) = await recognizer.ReadWithGeometryAsync(offset, FrameGeometry.Detect(offset));
+    Expect("result offset inside the captured window", fourResult, reading);
+    GeometryCheck(geometry, points, new RectangleF(2177, 753, 218, 43));
+}
+
+using (var offset = OffsetWithinCapture(three))
+{
+    Expect("three-player result offset inside the captured window", threeResult, await recognizer.ReadAsync(offset));
+    Resize(offset, 75);
+    Expect("scaled three-player result offset inside the captured window", threeResult, await recognizer.ReadAsync(offset));
+}
+
 using (var fullscreen = four.Clone(context => context.Crop(content)))
     Expect("borderless 16:9 game", fourResult, await recognizer.ReadAsync(fullscreen));
 
 using (var wide = WithWindowPadding(three, content, 1600, 898, 211, 0, 72, 0, new Rgb24(28, 28, 28)))
 {
     Expect("wide window with pillarboxing and dark title bar", threeResult, await recognizer.ReadAsync(wide));
-    GeometryCheck(wide, points, new RectangleF(1546.9f, 495.7f, 136.1f, 26.8f));
+    GeometryCheck(FrameGeometry.Detect(wide), points, new RectangleF(1546.9f, 495.7f, 136.1f, 26.8f));
 }
 
 using (var tall = WithWindowPadding(four, content, 1280, 719, 0, 95, 28, 109, new Rgb24(241, 243, 249)))
@@ -41,6 +55,8 @@ using (var noTitle = four.Clone())
 {
     Fill(noTitle, new Rectangle(1200, 125, 146, 80), default);
     Expect("result without title", default, await withoutOcr.ReadAsync(noTitle));
+    using var offset = OffsetWithinCapture(noTitle);
+    Expect("offset confirm button alone does not identify a result", default, await withoutOcr.ReadAsync(offset));
 }
 
 using (var noConfirm = four.Clone())
@@ -109,6 +125,14 @@ static void Resize(Image<Rgb24> image, int scale) =>
 static void ApplyScale(IImageProcessingContext context, Size size, int scale) =>
     context.Resize((int)Math.Round(size.Width * scale / 100.0), (int)Math.Round(size.Height * scale / 100.0), KnownResamplers.Lanczos3);
 
+static Image<Rgb24> OffsetWithinCapture(Image<Rgb24> source)
+{
+    var frame = new Image<Rgb24>(source.Width, source.Height, new Rgb24(8, 15, 24));
+    Copy(source, new Rectangle(0, 0, source.Width, 45), frame, Point.Empty);
+    Copy(source, new Rectangle(0, 45, source.Width - 37, source.Height - 74), frame, new Point(37, 74));
+    return frame;
+}
+
 static Image<Rgb24> WithWindowPadding(Image<Rgb24> source, Rectangle content, int width, int height, int side, int top, int title, int bottom, Rgb24 titleColor)
 {
     using var resized = source.Clone(context => context.Crop(content).Resize(width, height, KnownResamplers.Lanczos3));
@@ -118,9 +142,9 @@ static Image<Rgb24> WithWindowPadding(Image<Rgb24> source, Rectangle content, in
     return frame;
 }
 
-static void GeometryCheck(Image<Rgb24> frame, Rectangle region, RectangleF expected)
+static void GeometryCheck(FrameGeometry geometry, Rectangle region, RectangleF expected)
 {
-    var position = FrameGeometry.Detect(frame).ToFrame(region);
+    var position = geometry.ToFrame(region);
     if (Math.Abs(position.X - expected.X) > 1 || Math.Abs(position.Y - expected.Y) > 1 ||
         Math.Abs(position.Width - expected.Width) > 1 || Math.Abs(position.Height - expected.Height) > 1)
         throw new InvalidOperationException($"Point overlay: expected near {expected}, got {position}");

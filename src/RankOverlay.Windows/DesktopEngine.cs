@@ -66,7 +66,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
             try
             {
                 _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Path.Combine(AppContext.BaseDirectory, "templates"));
-                reading = await _recognizer.ReadAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
+                (reading, geometry) = await _recognizer.ReadWithGeometryAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -93,7 +93,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
                 ? $"読み取り候補: {result.Rank} {result.Points}/{result.Limit}（確定した値だけを保存します）"
                 : reading.IsResultScreen
                     ? "段位・ポイントを確定できません。表示は維持します。必要に応じて読み取り範囲を確認してください。"
-                    : $"結果画面を待っています: {capture.Name}";
+                    : $"結果画面を待っています: {capture.Name}\r\n終局後は「終局」と「確認」がプレビューに映っているか確認してください。";
             return new(true, preview, status, geometry);
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or SharpGen.Runtime.SharpGenException)

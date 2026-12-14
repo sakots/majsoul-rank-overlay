@@ -33,6 +33,9 @@ public readonly struct FrameGeometry
             region.Width * xScale, region.Height * yScale);
     }
 
+    internal FrameGeometry OffsetBy(Point offset) =>
+        new(FrameSize, Viewport, new(Reference.X - offset.X, Reference.Y - offset.Y, Reference.Width, Reference.Height));
+
     public static FrameGeometry Detect(Image<Rgb24> frame)
     {
         int top = 0, bottom = frame.Height;
