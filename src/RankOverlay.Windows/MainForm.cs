@@ -198,7 +198,7 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(Visible ? this : null) != DialogResult.OK || _exiting) return;
         var text = input.Text.Trim();
         await Task.Run(() => _engine.Correct(text));
-        _settingsStatus.Text = $"手動修正を保存しました: {text}";
+        _settingsStatus.Text = $"手動修正を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
     });
 
     private async Task CommandAsync(string title, Func<Task> command)

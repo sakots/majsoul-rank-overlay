@@ -8,7 +8,7 @@ finally { folder.Delete(recursive: true); }
 static void Run(string directory)
 {
 var path = Path.Combine(directory, "rank.txt");
-var writer = new OverlayWriter(path);
+var writer = new OverlayWriter(path, false);
 var original = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var promoted = new FrameReading(true, new RankResult("雀傑2", 700, 1400));
 var unrecognized = new FrameReading(true, null);
@@ -26,7 +26,7 @@ Observe(unrecognized, 2);
 Observe(original, 3);
 if (File.Exists(path)) throw new Exception("Unstable result was saved");
 Observe(original, 4);
-Expect("雀傑1 673/1200");
+Expect("四麻 雀傑1 673/1200");
 var marker = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 File.SetLastWriteTimeUtc(path, marker);
 Observe(original, 5);
@@ -37,17 +37,17 @@ Observe(null, 7);
 Observe(unrecognized, 8);
 Observe(original, 9);
 Observe(original, 10);
-Expect("雀傑1 674/1200");
+Expect("四麻 雀傑1 674/1200");
 Observe(playing, 11);
 Observe(original, 12);
 Observe(promoted, 13);
-Expect("雀傑1 674/1200");
+Expect("四麻 雀傑1 674/1200");
 Observe(promoted, 14);
-Expect("雀傑2 700/1400");
+Expect("四麻 雀傑2 700/1400");
 Observe(playing, 15);
 Observe(original, 16);
 Observe(original, 17);
-Expect("雀傑1 673/1200");
+Expect("四麻 雀傑1 673/1200");
 var four = Path.Combine(directory, "four-player", "overlay.txt");
 var three = Path.Combine(directory, "three-player", "points.txt");
 var separate = new MatchOutput(four, false);
@@ -58,15 +58,15 @@ separate.Configure(three, true);
 separate.Observe(original, TimeSpan.FromSeconds(20));
 separate.Observe(original, TimeSpan.FromSeconds(21));
 if (File.Exists(three)) throw new Exception("An open four-player result leaked into three-player output");
-separate.Correct("雀傑2 239/1400");
+separate.Correct("三麻雀傑2 239/1400");
 separate.Observe(unrecognized, TimeSpan.FromSeconds(22));
 separate.Observe(original, TimeSpan.FromSeconds(23));
 separate.Observe(original, TimeSpan.FromSeconds(24));
-if (File.ReadAllText(three) != "雀傑2 239/1400") throw new Exception("An unresolved screen cleared the match switch guard");
+if (File.ReadAllText(three) != "三麻 雀傑2 239/1400") throw new Exception("An unresolved screen cleared the match switch guard");
 separate.Observe(playing, TimeSpan.FromSeconds(25));
 separate.Observe(promoted, TimeSpan.FromSeconds(26));
 separate.Observe(promoted, TimeSpan.FromSeconds(27));
-if (File.ReadAllText(four) != "雀傑1 673/1200" || File.ReadAllText(three) != "雀傑2 700/1400" || File.ReadAllText(path) != "旧表示")
+if (File.ReadAllText(four) != "四麻 雀傑1 673/1200" || File.ReadAllText(three) != "三麻 雀傑2 700/1400" || File.ReadAllText(path) != "旧表示")
     throw new Exception("Match outputs or the old shared file changed unexpectedly");
 Console.WriteLine("Output regression cases passed");
 }
