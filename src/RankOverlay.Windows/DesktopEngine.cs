@@ -8,7 +8,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
 {
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private OverlaySettings _settings = settings;
-    private readonly MatchOutput _writer = new(settings.OutputPath, settings.ThreePlayer);
+    private readonly MatchOutput _writer = new(settings.ActiveOutputPath, settings.ThreePlayer);
     private ResultRecognizer? _recognizer;
     private WindowsCapture? _capture;
 
@@ -33,7 +33,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
     {
         settings = settings.Validate();
         settings.Save();
-        _writer.Configure(settings.OutputPath, settings.ThreePlayer);
+        _writer.Configure(settings.ActiveOutputPath, settings.ThreePlayer);
         if (_settings.Region != settings.Region || _settings.TesseractPath != settings.TesseractPath)
             _writer.Observe(null, _clock.Elapsed);
         if (_settings.TesseractPath != settings.TesseractPath)
