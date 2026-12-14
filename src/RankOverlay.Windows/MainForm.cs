@@ -1,0 +1,310 @@
+using System.Text.Json;
+using Windows.Graphics.Capture;
+using WinRT.Interop;
+using PointRegion = SixLabors.ImageSharp.Rectangle;
+
+namespace RankOverlay.Windows;
+
+internal sealed class MainForm : Form
+{
+    private readonly DesktopEngine _engine;
+    private OverlaySettings _saved;
+    private readonly SemaphoreSlim _worker = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
+    private readonly ContextMenuStrip _trayMenu = new();
+    private readonly NotifyIcon _tray;
+    private readonly RegionPreview _preview = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _output = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _tesseract = new() { Dock = DockStyle.Fill };
+    private readonly NumericUpDown _x = Coordinate(0, OverlaySettings.FrameWidth - 1);
+    private readonly NumericUpDown _y = Coordinate(0, OverlaySettings.FrameHeight - 1);
+    private readonly NumericUpDown _width = Coordinate(1, OverlaySettings.FrameWidth);
+    private readonly NumericUpDown _height = Coordinate(1, OverlaySettings.FrameHeight);
+    private readonly Label _settingsStatus = new() { AutoSize = true, Dock = DockStyle.Fill };
+    private readonly TextBox _captureStatus = new()
+    {
+        Text = "キャプチャ対象を選択してください。", ReadOnly = true, Multiline = true,
+        ScrollBars = ScrollBars.Vertical, TabStop = false, Dock = DockStyle.Fill
+    };
+    private bool _commandRunning;
+    private bool _exiting;
+    private bool _canClose;
+
+    internal MainForm()
+    {
+        Text = "雀魂段位メーター — 設定";
+        Icon = SystemIcons.Application;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(820, 650);
+        MinimumSize = new Size(720, 550);
+
+        try { _saved = OverlaySettings.Load(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            _saved = OverlaySettings.Default;
+            _settingsStatus.Text = $"設定を読み込めませんでした。既定値を表示しています: {error.Message}";
+        }
+        _engine = new DesktopEngine(_saved);
+
+        _trayMenu.Items.Add("設定", null, (_, _) => ShowSettings());
+        _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
+        _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
+        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
+        _tray.DoubleClick += (_, _) => ShowSettings();
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 9 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        for (var i = 3; i < layout.RowCount; i++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Controls.Add(layout);
+
+        var choose = ButtonFor("対象ウィンドウを選択", async () => await ChooseCaptureAsync());
+        var stop = ButtonFor("キャプチャを停止", async () => await StopCaptureAsync());
+        layout.Controls.Add(Row(choose, stop, Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
+        layout.Controls.Add(_captureStatus, 0, 1);
+        layout.Controls.Add(_preview, 0, 2);
+        layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
+            Caption("幅"), _width, Caption("高さ"), _height,
+            ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion))), 0, 3);
+        layout.Controls.Add(PathRow("出力先", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
+        layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract)), 0, 5);
+        layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
+            ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 6);
+        layout.Controls.Add(_settingsStatus, 0, 7);
+        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 8);
+
+        foreach (var input in new[] { _x, _y, _width, _height })
+            input.ValueChanged += (_, _) => _preview.SetRegion(SelectedRegion);
+        _output.Text = _saved.OutputPath;
+        _tesseract.Text = _saved.TesseractPath;
+        SetRegion(_saved.Region);
+        _sampling.Tick += async (_, _) => await SampleAsync();
+        VisibleChanged += (_, _) => { if (!CanPreview) _preview.SetFrame(null); };
+        Resize += (_, _) => { if (!CanPreview) _preview.SetFrame(null); };
+    }
+
+    private bool CanPreview => Visible && WindowState != FormWindowState.Minimized;
+    private PointRegion SelectedRegion => new((int)_x.Value, (int)_y.Value, (int)_width.Value, (int)_height.Value);
+
+    private void SetRegion(PointRegion region)
+    {
+        _x.Value = region.X;
+        _y.Value = region.Y;
+        _width.Value = region.Width;
+        _height.Value = region.Height;
+    }
+
+    private void ShowSettings()
+    {
+        if (_exiting) return;
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private Task ChooseCaptureAsync() => CommandAsync("キャプチャを開始できません", async () =>
+    {
+        if (!GraphicsCaptureSession.IsSupported())
+            throw new NotSupportedException("この環境では Windows Graphics Capture を利用できません。");
+
+        var picker = new GraphicsCapturePicker();
+        InitializeWithWindow.Initialize(picker, Handle);
+        var item = await picker.PickSingleItemAsync();
+        if (item is null || _exiting) return;
+        var status = await Task.Run(() => _engine.StartCapture(item));
+        _preview.SetFrame(null);
+        SetCaptureStatus(status);
+        _sampling.Start();
+    });
+
+    private Task StopCaptureAsync() => CommandAsync("キャプチャを停止できません", async () =>
+    {
+        _sampling.Stop();
+        await Task.Run(_engine.StopCapture);
+        _preview.SetFrame(null);
+        SetCaptureStatus("キャプチャを停止しました。");
+    });
+
+    private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
+    {
+        var region = SelectedRegion;
+        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height);
+        _saved = await Task.Run(() => _engine.SaveSettings(settings));
+        _settingsStatus.Text = "設定を保存しました。";
+    });
+
+    private Task ManualCorrectionAsync() => CommandAsync("手動修正を保存できません", async () =>
+    {
+        using var dialog = new Form
+        {
+            Text = "手動修正", AutoScaleMode = AutoScaleMode.Dpi, ShowInTaskbar = false,
+            StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
+            ClientSize = new Size(480, 145), FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false, MinimizeBox = false
+        };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1 };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var input = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "雀傑1 673/1200", AccessibleName = "段位とポイント" };
+        var save = new Button { Text = "保存", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "キャンセル", AutoSize = true, DialogResult = DialogResult.Cancel };
+        input.TextChanged += (_, _) => save.Enabled = !string.IsNullOrWhiteSpace(input.Text);
+        dialog.AcceptButton = save;
+        dialog.CancelButton = cancel;
+        dialog.Controls.Add(layout);
+        layout.Controls.Add(Caption("段位とポイントを1行で入力してください。"));
+        layout.Controls.Add(input);
+        layout.Controls.Add(Caption($"保存先: {_saved.OutputPath}"));
+        layout.Controls.Add(Row(save, cancel));
+        if (dialog.ShowDialog(Visible ? this : null) != DialogResult.OK || _exiting) return;
+        var text = input.Text.Trim();
+        await Task.Run(() => _engine.Correct(text));
+        _settingsStatus.Text = $"手動修正を保存しました: {text}";
+    });
+
+    private async Task CommandAsync(string title, Func<Task> command)
+    {
+        if (_commandRunning || _exiting) return;
+        _commandRunning = true;
+        await _worker.WaitAsync();
+        try
+        {
+            if (!_exiting) await command();
+        }
+        catch (Exception error)
+        {
+            _settingsStatus.Text = $"{title}: {error.Message}";
+            MessageBox.Show(Visible ? this : null, error.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _commandRunning = false;
+            _worker.Release();
+        }
+    }
+
+    private async Task SampleAsync()
+    {
+        if (_commandRunning || _exiting || !_worker.Wait(0)) return;
+        try
+        {
+            var includePreview = CanPreview;
+            var sample = await Task.Run(() => _engine.SampleAsync(includePreview, _shutdown.Token));
+            if (!_exiting && CanPreview && sample.Preview is { } image)
+                _preview.SetFrame(image);
+            else
+                sample.Preview?.Dispose();
+            if (!sample.Running)
+            {
+                _sampling.Stop();
+                _preview.SetFrame(null);
+            }
+            SetCaptureStatus(sample.Status);
+        }
+        catch (OperationCanceledException) when (_exiting) { }
+        catch (Exception error)
+        {
+            _sampling.Stop();
+            await Task.Run(_engine.StopCapture);
+            _preview.SetFrame(null);
+            SetCaptureStatus($"処理を停止しました。対象を選び直してください: {error.Message}");
+        }
+        finally { _worker.Release(); }
+    }
+
+    private void SetCaptureStatus(string status)
+    {
+        if (_captureStatus.Text != status) _captureStatus.Text = status;
+    }
+
+    private void BrowseOutput()
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "OBS用テキストの出力先", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
+            FileName = _output.Text, OverwritePrompt = false
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK) _output.Text = dialog.FileName;
+    }
+
+    private void BrowseTesseract()
+    {
+        using var dialog = new OpenFileDialog { Title = "Tesseract の実行ファイル", Filter = "実行ファイル (*.exe)|*.exe" };
+        if (dialog.ShowDialog(this) == DialogResult.OK) _tesseract.Text = dialog.FileName;
+    }
+
+    private async Task ExitAsync()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        _tray.Visible = false;
+        _sampling.Stop();
+        _shutdown.Cancel();
+        await _worker.WaitAsync();
+        try { await Task.Run(_engine.StopCapture); }
+        finally
+        {
+            _worker.Release();
+            _canClose = true;
+            Close();
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (!_canClose && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _tray.Dispose();
+            _trayMenu.Dispose();
+            _sampling.Dispose();
+            _shutdown.Dispose();
+            _worker.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private static NumericUpDown Coordinate(int minimum, int maximum) => new() { Minimum = minimum, Maximum = maximum, Width = 61 };
+
+    private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
+
+    private static Button ButtonFor(string text, Action action)
+    {
+        var button = new Button { Text = text, AutoSize = true };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private static FlowLayoutPanel Row(params Control[] controls)
+    {
+        var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
+        row.Controls.AddRange(controls);
+        return row;
+    }
+
+    private static TableLayoutPanel PathRow(string title, TextBox path, Button browse)
+    {
+        var row = new TableLayoutPanel { ColumnCount = 3, Dock = DockStyle.Fill, AutoSize = true };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.Controls.Add(Caption(title), 0, 0);
+        row.Controls.Add(path, 1, 0);
+        row.Controls.Add(browse, 2, 0);
+        path.AccessibleName = title;
+        return row;
+    }
+}
