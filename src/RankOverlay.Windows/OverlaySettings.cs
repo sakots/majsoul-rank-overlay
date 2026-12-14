@@ -3,16 +3,19 @@ using PointRegion = SixLabors.ImageSharp.Rectangle;
 
 namespace RankOverlay.Windows;
 
-internal sealed record OverlaySettings(string OutputPath, string TesseractPath, int X, int Y, int Width, int Height, bool ThreePlayer = false)
+internal sealed record OverlaySettings(string ThreePlayerOutputPath, string FourPlayerOutputPath, string TesseractPath,
+    int X, int Y, int Width, int Height, bool ThreePlayer = false)
 {
     internal const int FrameWidth = 2563;
     internal const int FrameHeight = 1486;
     private static readonly string SettingsDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MajsoulRankOverlay");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
+    private static readonly string DefaultThreePlayerOutput = Path.Combine(SettingsDirectory, "rank-3.txt");
+    private static readonly string DefaultFourPlayerOutput = Path.Combine(SettingsDirectory, "rank-4.txt");
 
     internal PointRegion Region => new(X, Y, Width, Height);
-    internal string ActiveOutputPath => MatchOutput.FilePath(OutputPath, ThreePlayer);
+    internal string ActiveOutputPath => ThreePlayer ? ThreePlayerOutputPath : FourPlayerOutputPath;
     internal string MatchLabel => ThreePlayer ? "三麻" : "四麻";
 
     internal static OverlaySettings Default
@@ -20,7 +23,7 @@ internal sealed record OverlaySettings(string OutputPath, string TesseractPath, 
         get
         {
             var region = ResultRecognizer.DefaultPointRegion;
-            return new(Path.Combine(SettingsDirectory, "rank.txt"), "tesseract.exe",
+            return new(DefaultThreePlayerOutput, DefaultFourPlayerOutput, "tesseract.exe",
                 region.X, region.Y, region.Width, region.Height);
         }
     }
@@ -32,7 +35,11 @@ internal sealed record OverlaySettings(string OutputPath, string TesseractPath, 
             using var file = File.OpenRead(SettingsPath);
             var options = JsonSerializer.Deserialize<OverlaySettings>(file)
                 ?? throw new InvalidDataException("設定ファイルが空です。");
-            return options.Validate();
+            return (options with
+            {
+                ThreePlayerOutputPath = options.ThreePlayerOutputPath ?? DefaultThreePlayerOutput,
+                FourPlayerOutputPath = options.FourPlayerOutputPath ?? DefaultFourPlayerOutput
+            }).Validate();
         }
         catch (FileNotFoundException) { return Default; }
         catch (DirectoryNotFoundException) { return Default; }
@@ -40,16 +47,24 @@ internal sealed record OverlaySettings(string OutputPath, string TesseractPath, 
 
     internal OverlaySettings Validate()
     {
-        var output = OutputPath?.Trim();
-        if (string.IsNullOrEmpty(output) || !Path.IsPathFullyQualified(output) ||
-            Path.EndsInDirectorySeparator(output) || Directory.Exists(output))
-            throw new ArgumentException("出力先にはテキストファイルのフルパスを指定してください。");
+        var threeOutput = ValidateOutputPath(ThreePlayerOutputPath, "三麻");
+        var fourOutput = ValidateOutputPath(FourPlayerOutputPath, "四麻");
+        if (string.Equals(threeOutput, fourOutput, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("三麻と四麻には別々の出力ファイルを指定してください。");
         var tesseract = TesseractPath?.Trim();
         if (string.IsNullOrEmpty(tesseract))
             throw new ArgumentException("Tesseract の実行ファイルを指定してください。");
         if (X < 0 || Y < 0 || Width <= 0 || Height <= 0 || X > FrameWidth - Width || Y > FrameHeight - Height)
             throw new ArgumentException("ポイントの読み取り範囲をプレビュー内に収めてください。");
-        return this with { OutputPath = Path.GetFullPath(output), TesseractPath = tesseract };
+        return this with { ThreePlayerOutputPath = threeOutput, FourPlayerOutputPath = fourOutput, TesseractPath = tesseract };
+    }
+
+    private static string ValidateOutputPath(string path, string mode)
+    {
+        var output = path.Trim();
+        if (!Path.IsPathFullyQualified(output) || Path.EndsInDirectorySeparator(output) || Directory.Exists(output))
+            throw new ArgumentException($"{mode}の出力先にはテキストファイルのフルパスを指定してください。");
+        return Path.GetFullPath(output);
     }
 
     internal void Save()

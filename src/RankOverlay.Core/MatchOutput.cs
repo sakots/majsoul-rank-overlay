@@ -1,26 +1,19 @@
 namespace RankOverlay;
 
-public sealed class MatchOutput(string basePath, bool threePlayer)
+public sealed class MatchOutput(string outputPath, bool threePlayer)
 {
-    private string _basePath = basePath;
+    private string _outputPath = outputPath;
     private bool _threePlayer = threePlayer;
-    private OverlayWriter _writer = new(FilePath(basePath, threePlayer));
+    private OverlayWriter _writer = new(outputPath);
     private bool _awaitingNextMatch;
 
-    public static string FilePath(string basePath, bool threePlayer)
-    {
-        var suffix = threePlayer ? "-3" : "-4";
-        return Path.Combine(Path.GetDirectoryName(basePath)!,
-            Path.GetFileNameWithoutExtension(basePath) + suffix + Path.GetExtension(basePath));
-    }
-
-    public void Configure(string basePath, bool threePlayer)
+    public void Configure(string outputPath, bool threePlayer)
     {
         var switchedMode = threePlayer != _threePlayer;
-        if (!switchedMode && string.Equals(_basePath, basePath, StringComparison.OrdinalIgnoreCase)) return;
-        _writer = new OverlayWriter(FilePath(basePath, threePlayer));
+        if (!switchedMode && string.Equals(_outputPath, outputPath, StringComparison.OrdinalIgnoreCase)) return;
+        _writer = new OverlayWriter(outputPath);
         _awaitingNextMatch |= switchedMode;
-        _basePath = basePath;
+        _outputPath = outputPath;
         _threePlayer = threePlayer;
     }
 

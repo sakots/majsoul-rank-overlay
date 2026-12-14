@@ -17,7 +17,8 @@ internal sealed class MainForm : Form
     private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
     private readonly NotifyIcon _tray;
     private readonly RegionPreview _preview = new() { Dock = DockStyle.Fill };
-    private readonly TextBox _output = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _threePlayerOutput = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _fourPlayerOutput = new() { Dock = DockStyle.Fill };
     private readonly TextBox _tesseract = new() { Dock = DockStyle.Fill };
     private readonly NumericUpDown _x = Coordinate(0, OverlaySettings.FrameWidth - 1);
     private readonly NumericUpDown _y = Coordinate(0, OverlaySettings.FrameHeight - 1);
@@ -60,7 +61,7 @@ internal sealed class MainForm : Form
         _fourPlayer.Checked = !_saved.ThreePlayer;
         ShowSavedMatch();
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 9 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 10 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -76,18 +77,20 @@ internal sealed class MainForm : Form
         layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
             Caption("幅"), _width, Caption("高さ"), _height,
             ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion))), 0, 3);
-        layout.Controls.Add(PathRow("出力基準名", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
+        layout.Controls.Add(PathRow("三麻の出力先", _threePlayerOutput, ButtonFor("参照…", () => BrowseOutput(_threePlayerOutput))), 0, 4);
+        layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))), 0, 5);
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
-            ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 5);
+            ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 6);
         layout.Controls.Add(Row(Caption("対局種別"), _threePlayer, _fourPlayer,
             ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
-            ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 6);
-        layout.Controls.Add(_settingsStatus, 0, 7);
-        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 8);
+            ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 7);
+        layout.Controls.Add(_settingsStatus, 0, 8);
+        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 9);
 
         foreach (var input in new[] { _x, _y, _width, _height })
             input.ValueChanged += (_, _) => _preview.SetRegion(SelectedRegion);
-        _output.Text = _saved.OutputPath;
+        _threePlayerOutput.Text = _saved.ThreePlayerOutputPath;
+        _fourPlayerOutput.Text = _saved.FourPlayerOutputPath;
         _tesseract.Text = _saved.TesseractPath;
         SetRegion(_saved.Region);
         _sampling.Tick += async (_, _) => await SampleAsync();
@@ -140,7 +143,8 @@ internal sealed class MainForm : Form
     private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
     {
         var region = SelectedRegion;
-        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height, _threePlayer.Checked);
+        var settings = new OverlaySettings(_threePlayerOutput.Text, _fourPlayerOutput.Text, _tesseract.Text,
+            region.X, region.Y, region.Width, region.Height, _threePlayer.Checked);
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
         ShowSavedMatch();
         _settingsStatus.Text = $"設定を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
@@ -235,14 +239,14 @@ internal sealed class MainForm : Form
         if (_captureStatus.Text != status) _captureStatus.Text = status;
     }
 
-    private void BrowseOutput()
+    private void BrowseOutput(TextBox output)
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "OBS用テキストの基準ファイル名（-3、-4を自動追加）", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
-            FileName = _output.Text, OverwritePrompt = false
+            Title = $"{output.AccessibleName}（OBS用テキスト）", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
+            FileName = output.Text, OverwritePrompt = false
         };
-        if (dialog.ShowDialog(this) == DialogResult.OK) _output.Text = dialog.FileName;
+        if (dialog.ShowDialog(this) == DialogResult.OK) output.Text = dialog.FileName;
     }
 
     private void BrowseTesseract()
