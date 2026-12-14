@@ -5,6 +5,7 @@ namespace RankOverlay.Windows;
 internal sealed class RegionPreview : Control
 {
     private Bitmap? _frame;
+    private FrameGeometry _geometry;
     private PointRegion _region;
 
     internal RegionPreview()
@@ -22,11 +23,12 @@ internal sealed class RegionPreview : Control
         Invalidate();
     }
 
-    internal void SetFrame(Bitmap? frame)
+    internal void SetFrame(Bitmap? frame, FrameGeometry geometry = default)
     {
         if (frame is null && _frame is null) return;
         _frame?.Dispose();
         _frame = frame;
+        _geometry = geometry;
         Invalidate();
     }
 
@@ -45,11 +47,12 @@ internal sealed class RegionPreview : Control
         var h = frame.Height * scale;
         var viewport = new RectangleF((ClientSize.Width - w) / 2, (ClientSize.Height - h) / 2, w, h);
         e.Graphics.DrawImage(frame, viewport);
+        var mapped = _geometry.ToFrame(_region);
+        var scaleX = w / _geometry.FrameSize.Width;
+        var scaleY = h / _geometry.FrameSize.Height;
         var region = RectangleF.Intersect(viewport, new RectangleF(
-            viewport.X + _region.X * w / OverlaySettings.FrameWidth,
-            viewport.Y + _region.Y * h / OverlaySettings.FrameHeight,
-            _region.Width * w / OverlaySettings.FrameWidth,
-            _region.Height * h / OverlaySettings.FrameHeight));
+            viewport.X + mapped.X * scaleX, viewport.Y + mapped.Y * scaleY,
+            mapped.Width * scaleX, mapped.Height * scaleY));
         if (region.IsEmpty) return;
         e.Graphics.DrawRectangle(Pens.Black, region.X - 1, region.Y - 1, region.Width + 2, region.Height + 2);
         e.Graphics.DrawRectangle(Pens.Cyan, region.X, region.Y, region.Width, region.Height);

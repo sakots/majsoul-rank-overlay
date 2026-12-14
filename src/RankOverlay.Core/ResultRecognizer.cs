@@ -4,13 +4,12 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Advanced;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
+using SixLabors.ImageSharp.Processing.Processors.Transforms;
 
 namespace RankOverlay;
 
 public sealed class ResultRecognizer
 {
-    private const int FrameWidth = 2563;
-    private const int FrameHeight = 1486;
     private const int OcrBorder = 10;
 
     // Normalized RMSE thresholds leave room for resizing without accepting the nearest badge by default.
@@ -41,7 +40,7 @@ public sealed class ResultRecognizer
         BadgeTemplate fourPlayerBadge;
         using (var fourPlayers = Image.Load<Rgb24>(Path.Combine(templateDirectory, "4players.png")))
         {
-            using var title = new Patch(fourPlayers, TitleRegion);
+            using var title = new Patch(fourPlayers, TitleRegion, FrameGeometry.Template);
             titleTemplate = new bool[TitleRegion.Width * TitleRegion.Height];
             for (int y = 0; y < TitleRegion.Height; y++)
             {
@@ -59,25 +58,31 @@ public sealed class ResultRecognizer
         badges = [fourPlayerBadge, new("雀傑2", 1400, LoadTemplate(threePlayers, BadgeRegion))];
     }
 
+    public Task<FrameReading> ReadAsync(
+        Image<Rgb24> frame,
+        Rectangle? pointRegion = null,
+        CancellationToken cancellationToken = default) =>
+        ReadAsync(frame, FrameGeometry.Detect(frame), pointRegion, cancellationToken);
+
     public async Task<FrameReading> ReadAsync(
         Image<Rgb24> frame,
+        FrameGeometry geometry,
         Rectangle? pointRegion = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!IsResultScreen(frame))
+        if (!IsResultScreen(frame, geometry))
             return default;
 
         var region = pointRegion ?? DefaultPointRegion;
-        if (region.X < 0 || region.Y < 0 || region.Width <= 0 || region.Height <= 0 ||
-            region.Width > FrameWidth - region.X || region.Height > FrameHeight - region.Y)
+        if (region.Width <= 0 || region.Height <= 0 || !FrameGeometry.ReferenceViewport.Contains(region))
             return new(true, null);
 
-        var badge = ReadBadge(frame);
+        var badge = ReadBadge(frame, geometry);
         if (badge is null)
             return new(true, null);
 
-        using var line = PreparePointLine(frame, region);
+        using var line = PreparePointLine(frame, region, geometry);
         if (line is null)
             return new(true, null);
 
@@ -85,9 +90,9 @@ public sealed class ResultRecognizer
         return new(true, ParseResult(text.AsSpan().Trim(), badge));
     }
 
-    private bool IsResultScreen(Image<Rgb24> frame)
+    private bool IsResultScreen(Image<Rgb24> frame, FrameGeometry geometry)
     {
-        using var title = new Patch(frame, TitleRegion);
+        using var title = new Patch(frame, TitleRegion, geometry);
         int mismatches = 0;
         for (int y = 0; y < TitleRegion.Height; y++)
         {
@@ -100,15 +105,15 @@ public sealed class ResultRecognizer
         }
 
         return mismatches <= titleTemplate.Length * TitleError * TitleError &&
-            ColorError(frame, ConfirmRegion, confirmTemplate) <= ConfirmError;
+            ColorError(frame, ConfirmRegion, geometry, confirmTemplate) <= ConfirmError;
     }
 
-    private BadgeTemplate? ReadBadge(Image<Rgb24> frame)
+    private BadgeTemplate? ReadBadge(Image<Rgb24> frame, FrameGeometry geometry)
     {
-        if (ColorError(frame, LeftStarRegion, leftStarTemplate) > BadgeError)
+        if (ColorError(frame, LeftStarRegion, geometry, leftStarTemplate) > BadgeError)
             return null;
 
-        using var patch = new Patch(frame, BadgeRegion);
+        using var patch = new Patch(frame, BadgeRegion, geometry);
         BadgeTemplate? best = null;
         double bestError = double.PositiveInfinity;
         double nextError = double.PositiveInfinity;
@@ -134,16 +139,16 @@ public sealed class ResultRecognizer
 
     private static Rgb24[] LoadTemplate(Image<Rgb24> image, Rectangle region)
     {
-        using var patch = new Patch(image, region);
+        using var patch = new Patch(image, region, FrameGeometry.Template);
         var template = new Rgb24[region.Width * region.Height];
         for (int y = 0; y < region.Height; y++)
             patch.GetRow(y).CopyTo(template.AsSpan(y * region.Width, region.Width));
         return template;
     }
 
-    private static double ColorError(Image<Rgb24> frame, Rectangle region, Rgb24[] template)
+    private static double ColorError(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry, Rgb24[] template)
     {
-        using var patch = new Patch(frame, region);
+        using var patch = new Patch(frame, region, geometry);
         return ColorError(patch, template, region.Height);
     }
 
@@ -165,9 +170,9 @@ public sealed class ResultRecognizer
         return Math.Sqrt(sum / (3.0 * 255 * 255 * template.Length));
     }
 
-    private static Image<L8>? PreparePointLine(Image<Rgb24> frame, Rectangle region)
+    private static Image<L8>? PreparePointLine(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry)
     {
-        using var patch = new Patch(frame, region);
+        using var patch = new Patch(frame, region, geometry);
         using var mask = new Image<L8>(region.Width + 2 * OcrBorder, region.Height + 2 * OcrBorder, new L8(255));
         bool hasInk = false;
         for (int y = 0; y < region.Height; y++)
@@ -257,25 +262,30 @@ public sealed class ResultRecognizer
         private readonly Rectangle region;
         private readonly bool resized;
 
-        public Patch(Image<Rgb24> frame, Rectangle region)
+        public Patch(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry)
         {
-            resized = frame.Width != FrameWidth || frame.Height != FrameHeight;
+            var reference = geometry.Reference;
+            var viewport = geometry.Viewport;
+            var x = region.X - reference.X;
+            var y = region.Y - reference.Y;
+            resized = viewport.Size != reference.Size;
             if (resized)
             {
-                // Sample only the crop, aligned with the pixels of a full resize to baseline coordinates.
-                image = frame.Clone(context => context.Resize(new ResizeOptions
+                // Resample just the patch, using the game viewport rather than the whole window.
+                var resize = new ResizeProcessor(new ResizeOptions
                 {
                     Size = region.Size,
                     Mode = ResizeMode.Manual,
-                    TargetRectangle = new(-region.X, -region.Y, FrameWidth, FrameHeight),
+                    TargetRectangle = new(-x, -y, reference.Width, reference.Height),
                     Sampler = KnownResamplers.Lanczos3
-                }));
+                }, viewport.Size);
+                image = frame.Clone(context => context.ApplyProcessor(resize, viewport));
                 this.region = image.Bounds;
             }
             else
             {
                 image = frame;
-                this.region = region;
+                this.region = new(viewport.X + x, viewport.Y + y, region.Width, region.Height);
             }
         }
 

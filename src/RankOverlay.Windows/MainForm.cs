@@ -219,7 +219,7 @@ internal sealed class MainForm : Form
             var includePreview = CanPreview;
             var sample = await Task.Run(() => _engine.SampleAsync(includePreview, _shutdown.Token));
             if (!_exiting && CanPreview && sample.Preview is { } image)
-                _preview.SetFrame(image);
+                _preview.SetFrame(image, sample.Geometry);
             else
                 sample.Preview?.Dispose();
             if (!sample.Running)

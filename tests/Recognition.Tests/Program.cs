@@ -18,6 +18,24 @@ Expect("active match", default, await withoutOcr.ReadAsync(game));
 using var four = Load("4players-2");
 using var three = Load("3players-2");
 Rectangle points = ResultRecognizer.DefaultPointRegion;
+var content = new Rectangle(0, 45, 2563, 1439);
+var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
+var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
+
+using (var fullscreen = four.Clone(context => context.Crop(content)))
+    Expect("borderless 16:9 game", fourResult, await recognizer.ReadAsync(fullscreen));
+
+using (var wide = WithWindowPadding(three, content, 1600, 898, 211, 0, 72, 0, new Rgb24(28, 28, 28)))
+{
+    Expect("wide window with pillarboxing and dark title bar", threeResult, await recognizer.ReadAsync(wide));
+    GeometryCheck(wide, points, new RectangleF(1546.9f, 495.7f, 136.1f, 26.8f));
+}
+
+using (var tall = WithWindowPadding(four, content, 1280, 719, 0, 95, 28, 109, new Rgb24(241, 243, 249)))
+    Expect("tall window with letterboxing and a different title bar", fourResult, await recognizer.ReadAsync(tall));
+
+using (var paddedGame = WithWindowPadding(game, content, 1600, 898, 211, 0, 72, 0, new Rgb24(28, 28, 28)))
+    Expect("padded active match", default, await withoutOcr.ReadAsync(paddedGame));
 
 using (var noTitle = four.Clone())
 {
@@ -90,6 +108,23 @@ static void Resize(Image<Rgb24> image, int scale) =>
 
 static void ApplyScale(IImageProcessingContext context, Size size, int scale) =>
     context.Resize((int)Math.Round(size.Width * scale / 100.0), (int)Math.Round(size.Height * scale / 100.0), KnownResamplers.Lanczos3);
+
+static Image<Rgb24> WithWindowPadding(Image<Rgb24> source, Rectangle content, int width, int height, int side, int top, int title, int bottom, Rgb24 titleColor)
+{
+    using var resized = source.Clone(context => context.Crop(content).Resize(width, height, KnownResamplers.Lanczos3));
+    var frame = new Image<Rgb24>(width + 2 * side, title + top + height + bottom);
+    Fill(frame, new Rectangle(0, 0, frame.Width, title), titleColor);
+    Copy(resized, resized.Bounds, frame, new Point(side, title + top));
+    return frame;
+}
+
+static void GeometryCheck(Image<Rgb24> frame, Rectangle region, RectangleF expected)
+{
+    var position = FrameGeometry.Detect(frame).ToFrame(region);
+    if (Math.Abs(position.X - expected.X) > 1 || Math.Abs(position.Y - expected.Y) > 1 ||
+        Math.Abs(position.Width - expected.Width) > 1 || Math.Abs(position.Height - expected.Height) > 1)
+        throw new InvalidOperationException($"Point overlay: expected near {expected}, got {position}");
+}
 
 static void Fill(Image<Rgb24> image, Rectangle region, Rgb24 color) =>
     image.ProcessPixelRows(rows =>

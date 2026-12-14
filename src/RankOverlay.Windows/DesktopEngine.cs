@@ -61,16 +61,17 @@ internal sealed class DesktopEngine(OverlaySettings settings)
                 return new(true, null, "新しい映像を待っています。映像が戻らない場合は対象ウィンドウを確認してください。");
             }
 
+            var geometry = FrameGeometry.Detect(frame);
             FrameReading reading;
             try
             {
                 _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Path.Combine(AppContext.BaseDirectory, "templates"));
-                reading = await _recognizer.ReadAsync(frame, _settings.Region, cancellationToken).ConfigureAwait(false);
+                reading = await _recognizer.ReadAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 _writer.Observe(null, timestamp);
-                return new(true, preview, $"読み取りエラー: {error.Message}\r\nTesseract の設定とテンプレートを確認してください。");
+                return new(true, preview, $"読み取りエラー: {error.Message}\r\nTesseract の設定とテンプレートを確認してください。", geometry);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -85,7 +86,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                return new(true, preview, $"出力先に保存できません: {error.Message}");
+                return new(true, preview, $"出力先に保存できません: {error.Message}", geometry);
             }
 
             var status = reading.Result is { } result
@@ -93,7 +94,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
                 : reading.IsResultScreen
                     ? "段位・ポイントを確定できません。表示は維持します。必要に応じて読み取り範囲を確認してください。"
                     : $"結果画面を待っています: {capture.Name}";
-            return new(true, preview, status);
+            return new(true, preview, status, geometry);
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or SharpGen.Runtime.SharpGenException)
         {
@@ -115,5 +116,5 @@ internal sealed class DesktopEngine(OverlaySettings settings)
         return new(false, null, "対象ウィンドウが閉じられました。キャプチャ対象を選び直してください。");
     }
 
-    internal readonly record struct Sample(bool Running, Bitmap? Preview, string Status);
+    internal readonly record struct Sample(bool Running, Bitmap? Preview, string Status, FrameGeometry Geometry = default);
 }
