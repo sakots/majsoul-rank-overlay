@@ -30,7 +30,7 @@ public sealed class ResultRecognizer
     private readonly Rgb24[] leftStarTemplate;
     private readonly BadgeTemplate[] badges;
 
-    public static Rectangle DefaultPointRegion => new(2140, 724, 218, 43);
+    public static Rectangle DefaultPointRegion => new(2128, 724, 242, 43);
 
     public ResultRecognizer(string tesseractPath, string templateDirectory)
     {
