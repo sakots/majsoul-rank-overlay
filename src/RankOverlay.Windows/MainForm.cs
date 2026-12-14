@@ -13,6 +13,8 @@ internal sealed class MainForm : Form
     private readonly CancellationTokenSource _shutdown = new();
     private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
     private readonly ContextMenuStrip _trayMenu = new();
+    private readonly ToolStripMenuItem _threePlayer = new("三麻");
+    private readonly ToolStripMenuItem _fourPlayer = new("四麻");
     private readonly NotifyIcon _tray;
     private readonly RegionPreview _preview = new() { Dock = DockStyle.Fill };
     private readonly TextBox _output = new() { Dock = DockStyle.Fill };
@@ -49,11 +51,15 @@ internal sealed class MainForm : Form
         _engine = new DesktopEngine(_saved);
 
         _trayMenu.Items.Add("設定", null, (_, _) => ShowSettings());
+        _threePlayer.Click += async (_, _) => await SelectMatchAsync(true);
+        _fourPlayer.Click += async (_, _) => await SelectMatchAsync(false);
+        _trayMenu.Items.AddRange([_threePlayer, _fourPlayer]);
         _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
+        ShowMatchSelection();
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 9 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -71,7 +77,7 @@ internal sealed class MainForm : Form
         layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
             Caption("幅"), _width, Caption("高さ"), _height,
             ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion))), 0, 3);
-        layout.Controls.Add(PathRow("出力先", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
+        layout.Controls.Add(PathRow("出力基準名", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
             ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 5);
         layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
@@ -134,10 +140,27 @@ internal sealed class MainForm : Form
     private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
     {
         var region = SelectedRegion;
-        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height);
+        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer);
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
-        _settingsStatus.Text = "設定を保存しました。";
+        _settingsStatus.Text = $"設定を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
     });
+
+    private Task SelectMatchAsync(bool threePlayer) => CommandAsync("対局種別を保存できません", async () =>
+    {
+        if (_saved.ThreePlayer == threePlayer) return;
+        var settings = _saved with { ThreePlayer = threePlayer };
+        _saved = await Task.Run(() => _engine.SaveSettings(settings));
+        ShowMatchSelection();
+        _settingsStatus.Text = $"{_saved.MatchLabel}を選択しました。保存先: {_saved.ActiveOutputPath}";
+    });
+
+    private void ShowMatchSelection()
+    {
+        _threePlayer.Checked = _saved.ThreePlayer;
+        _fourPlayer.Checked = !_saved.ThreePlayer;
+        _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
+        Text = $"雀魂段位メーター — 設定（{_saved.MatchLabel}）";
+    }
 
     private Task ManualCorrectionAsync() => CommandAsync("手動修正を保存できません", async () =>
     {
@@ -159,7 +182,7 @@ internal sealed class MainForm : Form
         dialog.Controls.Add(layout);
         layout.Controls.Add(Caption("段位とポイントを1行で入力してください。"));
         layout.Controls.Add(input);
-        layout.Controls.Add(Caption($"保存先: {_saved.OutputPath}"));
+        layout.Controls.Add(Caption($"{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}"));
         layout.Controls.Add(Row(save, cancel));
         if (dialog.ShowDialog(Visible ? this : null) != DialogResult.OK || _exiting) return;
         var text = input.Text.Trim();
@@ -226,7 +249,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "OBS用テキストの出力先", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
+            Title = "OBS用テキストの基準ファイル名（-3、-4を自動追加）", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
             FileName = _output.Text, OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) == DialogResult.OK) _output.Text = dialog.FileName;
