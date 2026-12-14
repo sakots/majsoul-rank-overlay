@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
@@ -150,6 +151,14 @@ internal sealed class WindowsCapture : IDisposable
         // The texture is still sized for the old window. Do not sample clipped or padded pixels.
         Resize(size);
         return null;
+    }
+
+    // The form serializes export with sampling and disposal. Save the sampled pixels, not the preview.
+    internal void SaveLastSample(string path)
+    {
+        var pixels = _pixels ?? throw new InvalidOperationException("まだ画像が取得できていません。プレビューが表示されてから保存してください。");
+        using var output = File.Create(path);
+        pixels.Save(output, new PngEncoder());
     }
 
     private void Resize(SizeInt32 size)

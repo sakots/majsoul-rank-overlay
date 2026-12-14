@@ -44,6 +44,12 @@ internal sealed class DesktopEngine(OverlaySettings settings)
 
     internal void Correct(string text) => _writer.Correct(text);
 
+    internal void SaveCapture(string path)
+    {
+        var capture = _capture ?? throw new InvalidOperationException("先にキャプチャ対象のウィンドウを選んでください。");
+        capture.SaveLastSample(path);
+    }
+
     internal async Task<Sample> SampleAsync(bool includePreview, CancellationToken cancellationToken)
     {
         var capture = _capture!;
