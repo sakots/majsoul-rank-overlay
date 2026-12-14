@@ -4,9 +4,10 @@ public sealed record RankResult(string Rank, int Points, int Limit);
 
 public readonly record struct FrameReading(bool IsResultScreen, RankResult? Result);
 
-public sealed class OverlayWriter(string path)
+public sealed class OverlayWriter(string path, bool threePlayer)
 {
     private readonly string destination = Path.GetFullPath(path);
+    private readonly string matchLabel = threePlayer ? "三麻" : "四麻";
     private RankResult? candidate;
     private TimeSpan candidateSince;
     private bool saved;
@@ -36,13 +37,20 @@ public sealed class OverlayWriter(string path)
 
     public void Correct(string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Contains('\r') || text.Contains('\n'))
+        if (text.Contains('\r') || text.Contains('\n'))
             throw new ArgumentException("段位とポイントを1行で入力してください。", nameof(text));
-        Save(text.Trim());
+
+        text = text.Trim();
+        if (text.StartsWith("三麻", StringComparison.Ordinal) || text.StartsWith("四麻", StringComparison.Ordinal))
+            text = text[2..].TrimStart();
+        if (text.Length == 0)
+            throw new ArgumentException("段位とポイントを1行で入力してください。", nameof(text));
+        Save(text);
     }
 
-    private void Save(string text)
+    private void Save(string rankAndPoints)
     {
+        var text = $"{matchLabel} {rankAndPoints}";
         if (File.Exists(destination) && File.ReadAllText(destination) == text) return;
         var directory = Path.GetDirectoryName(destination)!;
         Directory.CreateDirectory(directory);
