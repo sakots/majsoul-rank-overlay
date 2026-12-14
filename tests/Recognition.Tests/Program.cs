@@ -1,0 +1,113 @@
+using RankOverlay;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
+
+string images = Path.Combine(AppContext.BaseDirectory, "images");
+var recognizer = new ResultRecognizer(Environment.GetEnvironmentVariable("TESSERACT_PATH") ?? "tesseract", images);
+
+await ExpectScreenshot("4players", new("雀傑1", 732, 1200), [100]);
+await ExpectScreenshot("3players", new("雀傑2", 310, 1400), [100]);
+await ExpectScreenshot("4players-2", new("雀傑1", 673, 1200), [50, 75, 100, 125, 150]);
+await ExpectScreenshot("3players-2", new("雀傑2", 238, 1400), [50, 75, 100, 125, 150]);
+
+var withoutOcr = new ResultRecognizer(Path.Combine(AppContext.BaseDirectory, "missing-tesseract"), images);
+using var game = Load("game");
+Expect("active match", default, await withoutOcr.ReadAsync(game));
+
+using var four = Load("4players-2");
+using var three = Load("3players-2");
+Rectangle points = ResultRecognizer.DefaultPointRegion;
+
+using (var noTitle = four.Clone())
+{
+    Fill(noTitle, new Rectangle(1200, 125, 146, 80), default);
+    Expect("result without title", default, await withoutOcr.ReadAsync(noTitle));
+}
+
+using (var noConfirm = four.Clone())
+{
+    Fill(noConfirm, new Rectangle(2180, 1320, 315, 90), default);
+    Expect("result without confirm button", default, await withoutOcr.ReadAsync(noConfirm));
+}
+
+using (var unknownBadge = four.Clone())
+{
+    Fill(unknownBadge, new Rectangle(1670, 594, 320, 355), default);
+    Expect("result without known badge", new(true, null), await withoutOcr.ReadAsync(unknownBadge));
+}
+
+using (var extraStar = three.Clone())
+{
+    Fill(extraStar, new Rectangle(1588, 749, 53, 56), new Rgb24(246, 182, 94));
+    Expect("two-star emblem with an unexpected filled star", new(true, null), await withoutOcr.ReadAsync(extraStar));
+}
+
+using (var mismatchedLimit = four.Clone())
+{
+    Copy(three, points, mismatchedLimit, points.Location);
+    Expect("four-player badge with three-player point limit", new(true, null), await recognizer.ReadAsync(mismatchedLimit));
+}
+
+using (var unreadable = four.Clone())
+{
+    Fill(unreadable, points, default);
+    Expect("missing point line", new(true, null), await withoutOcr.ReadAsync(unreadable));
+}
+
+using (var moved = four.Clone())
+{
+    Rectangle custom = new(points.X + 24, points.Y + 48, points.Width, points.Height);
+    Fill(moved, points, default);
+    Copy(four, points, moved, custom.Location);
+    Resize(moved, 75);
+    Expect("custom point region, default area no longer works", new(true, null), await recognizer.ReadAsync(moved));
+    Expect("custom point region at 75% scale", new(true, new("雀傑1", 673, 1200)), await recognizer.ReadAsync(moved, custom));
+}
+
+Console.WriteLine("Recognition screenshot tests passed.");
+
+async Task ExpectScreenshot(string name, RankResult result, int[] scales)
+{
+    using var baseline = Load(name);
+    foreach (int scale in scales)
+    {
+        if (scale == 100)
+        {
+            Expect(name, new(true, result), await recognizer.ReadAsync(baseline));
+            continue;
+        }
+
+        using var resized = baseline.Clone(context => ApplyScale(context, baseline.Size, scale));
+        Expect($"{name} at {scale}%", new(true, result), await recognizer.ReadAsync(resized));
+    }
+}
+
+Image<Rgb24> Load(string name) => Image.Load<Rgb24>(Path.Combine(images, name + ".png"));
+
+static void Resize(Image<Rgb24> image, int scale) =>
+    image.Mutate(context => ApplyScale(context, image.Size, scale));
+
+static void ApplyScale(IImageProcessingContext context, Size size, int scale) =>
+    context.Resize((int)Math.Round(size.Width * scale / 100.0), (int)Math.Round(size.Height * scale / 100.0), KnownResamplers.Lanczos3);
+
+static void Fill(Image<Rgb24> image, Rectangle region, Rgb24 color) =>
+    image.ProcessPixelRows(rows =>
+    {
+        for (int y = region.Top; y < region.Bottom; y++)
+            rows.GetRowSpan(y).Slice(region.Left, region.Width).Fill(color);
+    });
+
+static void Copy(Image<Rgb24> source, Rectangle region, Image<Rgb24> destination, Point location) =>
+    source.ProcessPixelRows(destination, (sourceRows, destinationRows) =>
+    {
+        for (int y = 0; y < region.Height; y++)
+            sourceRows.GetRowSpan(region.Y + y).Slice(region.X, region.Width)
+                .CopyTo(destinationRows.GetRowSpan(location.Y + y).Slice(location.X, region.Width));
+    });
+
+static void Expect(string name, FrameReading expected, FrameReading actual)
+{
+    if (actual != expected)
+        throw new InvalidOperationException($"{name}: expected {expected}, got {actual}");
+}
