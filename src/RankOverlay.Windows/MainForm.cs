@@ -71,7 +71,8 @@ internal sealed class MainForm : Form
 
         var choose = ButtonFor("対象ウィンドウを選択", async () => await ChooseCaptureAsync());
         var stop = ButtonFor("キャプチャを停止", async () => await StopCaptureAsync());
-        layout.Controls.Add(Row(choose, stop, Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
+        var saveCapture = ButtonFor("キャプチャ画像を保存…", async () => await SaveCaptureAsync());
+        layout.Controls.Add(Row(choose, stop, saveCapture, Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
         layout.Controls.Add(_captureStatus, 0, 1);
         layout.Controls.Add(_preview, 0, 2);
         layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
@@ -138,6 +139,22 @@ internal sealed class MainForm : Form
         await Task.Run(_engine.StopCapture);
         _preview.SetFrame(null);
         SetCaptureStatus("キャプチャを停止しました。");
+    });
+
+    private Task SaveCaptureAsync() => CommandAsync("キャプチャ画像を保存できません", async () =>
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "最後にキャプチャした画像を保存",
+            Filter = "PNG画像 (*.png)|*.png",
+            DefaultExt = "png",
+            FileName = $"majsoul-capture-{DateTime.Now:yyyyMMdd-HHmmss}.png"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK || _exiting) return;
+
+        var path = dialog.FileName;
+        await Task.Run(() => _engine.SaveCapture(path));
+        _settingsStatus.Text = $"キャプチャ画像を保存しました: {path}";
     });
 
     private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
