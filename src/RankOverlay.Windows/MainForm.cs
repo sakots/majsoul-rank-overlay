@@ -72,7 +72,8 @@ internal sealed class MainForm : Form
             Caption("幅"), _width, Caption("高さ"), _height,
             ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion))), 0, 3);
         layout.Controls.Add(PathRow("出力先", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
-        layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract)), 0, 5);
+        layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
+            ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 5);
         layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
             ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 6);
         layout.Controls.Add(_settingsStatus, 0, 7);
@@ -237,6 +238,17 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(this) == DialogResult.OK) _tesseract.Text = dialog.FileName;
     }
 
+    private Task InstallTesseractAsync() => CommandAsync("Tesseractを導入できません", async () =>
+    {
+        _settingsStatus.Text = "Tesseractの導入状況を確認しています…";
+        try
+        {
+            _tesseract.Text = await TesseractSetup.ResolveOrInstallAsync(_tesseract.Text.Trim(), _shutdown.Token);
+            _settingsStatus.Text = "Tesseractの英語データを確認しました。「設定を保存」を押してください。";
+        }
+        catch (OperationCanceledException) when (_exiting) { }
+    });
+
     private async Task ExitAsync()
     {
         if (_exiting) return;
@@ -295,15 +307,18 @@ internal sealed class MainForm : Form
         return row;
     }
 
-    private static TableLayoutPanel PathRow(string title, TextBox path, Button browse)
+    private static TableLayoutPanel PathRow(string title, TextBox path, params Button[] buttons)
     {
-        var row = new TableLayoutPanel { ColumnCount = 3, Dock = DockStyle.Fill, AutoSize = true };
+        var row = new TableLayoutPanel { ColumnCount = 2 + buttons.Length, Dock = DockStyle.Fill, AutoSize = true };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         row.Controls.Add(Caption(title), 0, 0);
         row.Controls.Add(path, 1, 0);
-        row.Controls.Add(browse, 2, 0);
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.Controls.Add(buttons[i], i + 2, 0);
+        }
         path.AccessibleName = title;
         return row;
     }

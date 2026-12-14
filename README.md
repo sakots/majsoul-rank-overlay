@@ -4,14 +4,14 @@
 
 ## Windowsでの使い方
 
-Windows 10（バージョン2004以降）またはWindows 11、.NET 10 SDK、英語データ付きのTesseract 5が必要です。リポジトリのルートから次のコマンドで起動します。
+Windows 10（バージョン2004以降）またはWindows 11と.NET 10 SDKが必要です。ポイントの読み取りに使うTesseractは設定画面から導入できます。リポジトリのルートから次のコマンドで起動します。
 
 ```powershell
 dotnet run --project src/RankOverlay.Windows
 ```
 
 1. Steam版の雀魂を起動します。タスクトレイの「設定」で「対象ウィンドウを選択」を押し、画面全体ではなく雀魂のウィンドウを選びます。
-2. TesseractがPATHにない場合は、設定で `tesseract.exe` を指定します。
+2. Tesseractを未導入の場合は、設定で「Tesseractを導入」を押し、Windows Package Manager（WinGet）のインストール画面に従います。導入先が自動入力されたら「設定を保存」を押してください。WinGetが使えない場合やすでに別の場所へ導入済みの場合は、英語データ付きのTesseract 5の `tesseract.exe` を「参照…」から指定できます。
 3. プレビューを見ながら、確定後のポイントが枠内に収まるように読み取り範囲を調整します。座標は `2563×1486` を基準にした値です。
 4. 出力先を指定し、「設定を保存」を押します。既定先は `%LOCALAPPDATA%\MajsoulRankOverlay\rank.txt` です。
 5. 初回はトレイの「手動修正」で `雀傑1 673/1200` のように現在の値を入力すると、対局前でもファイルを作成できます。
