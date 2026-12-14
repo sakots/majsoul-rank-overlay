@@ -39,14 +39,11 @@ public readonly struct FrameGeometry
     public static FrameGeometry Detect(Image<Rgb24> frame)
     {
         int top = 0, bottom = frame.Height;
-        var chrome = frame[frame.Width / 2, 0];
-        if (!IsBlack(chrome))
-        {
-            var limit = frame.Height / 8;
-            while (top < limit && IsTitleBarRow(frame, top, chrome)) top++;
-            // Do not mistake an entire uniform scene for window chrome.
-            if (top == limit) top = 0;
-        }
+        // WGC may include a thin border in a different color above the title bar.
+        var limit = frame.Height / 8;
+        while (top < limit && IsTitleBarRow(frame, top)) top++;
+        // Do not mistake an entire uniform scene for window chrome.
+        if (top == limit) top = 0;
 
         while (top < bottom && IsBlackRow(frame, top)) top++;
         while (bottom > top && IsBlackRow(frame, bottom - 1)) bottom--;
@@ -73,9 +70,13 @@ public readonly struct FrameGeometry
         return new(frame.Size, new(0, top, frame.Width, height), ReferenceViewport);
     }
 
-    private static bool IsTitleBarRow(Image<Rgb24> frame, int y, Rgb24 color)
+    private static bool IsTitleBarRow(Image<Rgb24> frame, int y)
     {
         var row = frame.DangerousGetPixelRowMemory(y).Span;
+        var color = row[row.Length / 2];
+        // Neutral dark chrome is distinct from colored padding; black is trimmed separately.
+        if (IsBlack(color) || (color.R < 96 && (Math.Abs(color.R - color.G) > 8 || Math.Abs(color.R - color.B) > 8)))
+            return false;
         const int tolerance = 12;
         int mismatches = 0;
         for (int i = 1; i < Samples; i++)
