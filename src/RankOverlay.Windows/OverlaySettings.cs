@@ -35,6 +35,12 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
             using var file = File.OpenRead(SettingsPath);
             var options = JsonSerializer.Deserialize<OverlaySettings>(file)
                 ?? throw new InvalidDataException("設定ファイルが空です。");
+            // Upgrade the old default without changing a manually positioned region.
+            if (options.Region == new PointRegion(2140, 724, 218, 43))
+            {
+                var region = ResultRecognizer.DefaultPointRegion;
+                options = options with { X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
+            }
             return (options with
             {
                 ThreePlayerOutputPath = options.ThreePlayerOutputPath ?? DefaultThreePlayerOutput,

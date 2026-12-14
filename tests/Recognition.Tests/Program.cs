@@ -22,6 +22,26 @@ var content = new Rectangle(0, 45, 2563, 1439);
 var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
 
+// Compose four-digit lines using glyphs from the game rather than a system font.
+using (var fourDigits = four.Clone())
+{
+    Fill(fourDigits, new Rectangle(2128, 724, 242, 43), default);
+    Copy(four, new Rectangle(2252, 724, 15, 43), fourDigits, new Point(2132, 724)); // 1
+    Copy(four, new Rectangle(2297, 724, 25, 43), fourDigits, new Point(2147, 724)); // 0
+    Copy(four, new Rectangle(2172, 724, 175, 43), fourDigits, new Point(2184, 724)); // 73/1200
+    Expect("four-player four-digit points", new(true, new("雀傑1", 1073, 1200)), await recognizer.ReadAsync(fourDigits));
+}
+
+using (var fourDigits = three.Clone())
+{
+    Fill(fourDigits, new Rectangle(2128, 724, 242, 43), default);
+    Copy(three, new Rectangle(2252, 724, 15, 43), fourDigits, new Point(2132, 724)); // 1
+    Copy(three, new Rectangle(2147, 724, 200, 43), fourDigits, new Point(2160, 724)); // 238/1400
+    Expect("three-player four-digit points", new(true, new("雀傑2", 1238, 1400)), await recognizer.ReadAsync(fourDigits));
+    Resize(fourDigits, 75);
+    Expect("scaled three-player four-digit points", new(true, new("雀傑2", 1238, 1400)), await recognizer.ReadAsync(fourDigits));
+}
+
 using (var windowWithBorder = three.Clone())
 {
     Fill(windowWithBorder, new Rectangle(0, 0, windowWithBorder.Width, 2), new Rgb24(47, 47, 47));
@@ -32,7 +52,7 @@ using (var offset = OffsetWithinCapture(four))
 {
     var (reading, geometry) = await recognizer.ReadWithGeometryAsync(offset, FrameGeometry.Detect(offset));
     Expect("result offset inside the captured window", fourResult, reading);
-    GeometryCheck(geometry, points, new RectangleF(2177, 753, 218, 43));
+    GeometryCheck(geometry, points, new RectangleF(2165, 753, 242, 43));
 }
 
 using (var offset = OffsetWithinCapture(three))
@@ -48,7 +68,7 @@ using (var fullscreen = four.Clone(context => context.Crop(content)))
 using (var wide = WithWindowPadding(three, content, 1600, 898, 211, 0, 72, 0, new Rgb24(28, 28, 28)))
 {
     Expect("wide window with pillarboxing and dark title bar", threeResult, await recognizer.ReadAsync(wide));
-    GeometryCheck(FrameGeometry.Detect(wide), points, new RectangleF(1546.9f, 495.7f, 136.1f, 26.8f));
+    GeometryCheck(FrameGeometry.Detect(wide), points, new RectangleF(1539.4f, 495.7f, 151.1f, 26.8f));
 }
 
 using (var tall = WithWindowPadding(four, content, 1280, 719, 0, 95, 28, 109, new Rgb24(241, 243, 249)))
