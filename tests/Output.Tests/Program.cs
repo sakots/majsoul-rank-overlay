@@ -48,5 +48,25 @@ Observe(playing, 15);
 Observe(original, 16);
 Observe(original, 17);
 Expect("雀傑1 673/1200");
+var separate = new MatchOutput(path, false);
+var four = Path.Combine(directory, "rank-4.txt");
+var three = Path.Combine(directory, "rank-3.txt");
+File.WriteAllText(path, "旧表示");
+separate.Observe(original, TimeSpan.FromSeconds(18));
+separate.Observe(original, TimeSpan.FromSeconds(19));
+separate.Configure(path, true);
+separate.Observe(original, TimeSpan.FromSeconds(20));
+separate.Observe(original, TimeSpan.FromSeconds(21));
+if (File.Exists(three)) throw new Exception("An open four-player result leaked into three-player output");
+separate.Correct("雀傑2 239/1400");
+separate.Observe(unrecognized, TimeSpan.FromSeconds(22));
+separate.Observe(original, TimeSpan.FromSeconds(23));
+separate.Observe(original, TimeSpan.FromSeconds(24));
+if (File.ReadAllText(three) != "雀傑2 239/1400") throw new Exception("An unresolved screen cleared the match switch guard");
+separate.Observe(playing, TimeSpan.FromSeconds(25));
+separate.Observe(promoted, TimeSpan.FromSeconds(26));
+separate.Observe(promoted, TimeSpan.FromSeconds(27));
+if (File.ReadAllText(four) != "雀傑1 673/1200" || File.ReadAllText(three) != "雀傑2 700/1400" || File.ReadAllText(path) != "旧表示")
+    throw new Exception("Match outputs or the old shared file changed unexpectedly");
 Console.WriteLine("Output regression cases passed");
 }
