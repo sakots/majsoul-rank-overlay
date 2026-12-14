@@ -13,8 +13,8 @@ internal sealed class MainForm : Form
     private readonly CancellationTokenSource _shutdown = new();
     private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
     private readonly ContextMenuStrip _trayMenu = new();
-    private readonly ToolStripMenuItem _threePlayer = new("三麻");
-    private readonly ToolStripMenuItem _fourPlayer = new("四麻");
+    private readonly RadioButton _threePlayer = new() { Text = "三麻", AutoSize = true };
+    private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
     private readonly NotifyIcon _tray;
     private readonly RegionPreview _preview = new() { Dock = DockStyle.Fill };
     private readonly TextBox _output = new() { Dock = DockStyle.Fill };
@@ -51,15 +51,14 @@ internal sealed class MainForm : Form
         _engine = new DesktopEngine(_saved);
 
         _trayMenu.Items.Add("設定", null, (_, _) => ShowSettings());
-        _threePlayer.Click += async (_, _) => await SelectMatchAsync(true);
-        _fourPlayer.Click += async (_, _) => await SelectMatchAsync(false);
-        _trayMenu.Items.AddRange([_threePlayer, _fourPlayer]);
         _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
-        ShowMatchSelection();
+        _threePlayer.Checked = _saved.ThreePlayer;
+        _fourPlayer.Checked = !_saved.ThreePlayer;
+        ShowSavedMatch();
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 9 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -80,7 +79,8 @@ internal sealed class MainForm : Form
         layout.Controls.Add(PathRow("出力基準名", _output, ButtonFor("参照…", BrowseOutput)), 0, 4);
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
             ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 5);
-        layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
+        layout.Controls.Add(Row(Caption("対局種別"), _threePlayer, _fourPlayer,
+            ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
             ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 6);
         layout.Controls.Add(_settingsStatus, 0, 7);
         layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 8);
@@ -140,24 +140,14 @@ internal sealed class MainForm : Form
     private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
     {
         var region = SelectedRegion;
-        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer);
+        var settings = new OverlaySettings(_output.Text, _tesseract.Text, region.X, region.Y, region.Width, region.Height, _threePlayer.Checked);
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
+        ShowSavedMatch();
         _settingsStatus.Text = $"設定を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
     });
 
-    private Task SelectMatchAsync(bool threePlayer) => CommandAsync("対局種別を保存できません", async () =>
+    private void ShowSavedMatch()
     {
-        if (_saved.ThreePlayer == threePlayer) return;
-        var settings = _saved with { ThreePlayer = threePlayer };
-        _saved = await Task.Run(() => _engine.SaveSettings(settings));
-        ShowMatchSelection();
-        _settingsStatus.Text = $"{_saved.MatchLabel}を選択しました。保存先: {_saved.ActiveOutputPath}";
-    });
-
-    private void ShowMatchSelection()
-    {
-        _threePlayer.Checked = _saved.ThreePlayer;
-        _fourPlayer.Checked = !_saved.ThreePlayer;
         _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
         Text = $"雀魂段位メーター — 設定（{_saved.MatchLabel}）";
     }
