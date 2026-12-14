@@ -22,6 +22,12 @@ var content = new Rectangle(0, 45, 2563, 1439);
 var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
 
+using (var windowWithBorder = three.Clone())
+{
+    Fill(windowWithBorder, new Rectangle(0, 0, windowWithBorder.Width, 2), new Rgb24(47, 47, 47));
+    Expect("Windows capture with a dark border above the title bar", threeResult, await recognizer.ReadAsync(windowWithBorder));
+}
+
 using (var offset = OffsetWithinCapture(four))
 {
     var (reading, geometry) = await recognizer.ReadWithGeometryAsync(offset, FrameGeometry.Detect(offset));
