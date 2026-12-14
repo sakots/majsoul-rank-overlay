@@ -58,13 +58,13 @@ public sealed class ResultRecognizer
         badges = [fourPlayerBadge, new("雀傑2", 1400, LoadTemplate(threePlayers, BadgeRegion))];
     }
 
-    public Task<FrameReading> ReadAsync(
+    public async Task<FrameReading> ReadAsync(
         Image<Rgb24> frame,
         Rectangle? pointRegion = null,
         CancellationToken cancellationToken = default) =>
-        ReadAsync(frame, FrameGeometry.Detect(frame), pointRegion, cancellationToken);
+        (await ReadWithGeometryAsync(frame, FrameGeometry.Detect(frame), pointRegion, cancellationToken).ConfigureAwait(false)).Reading;
 
-    public async Task<FrameReading> ReadAsync(
+    public async Task<(FrameReading Reading, FrameGeometry Geometry)> ReadWithGeometryAsync(
         Image<Rgb24> frame,
         FrameGeometry geometry,
         Rectangle? pointRegion = null,
@@ -72,40 +72,107 @@ public sealed class ResultRecognizer
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!IsResultScreen(frame, geometry))
-            return default;
+        {
+            var aligned = AlignToTitle(frame, geometry);
+            if (aligned is null || !IsResultScreen(frame, aligned.Value))
+                return (default, geometry);
+            geometry = aligned.Value;
+        }
 
         var region = pointRegion ?? DefaultPointRegion;
-        if (region.Width <= 0 || region.Height <= 0 || !FrameGeometry.ReferenceViewport.Contains(region))
-            return new(true, null);
+        if (region.Width <= 0 || region.Height <= 0 || !FrameGeometry.ReferenceViewport.Contains(region) ||
+            !geometry.Reference.Contains(region))
+            return (new(true, null), geometry);
 
         var badge = ReadBadge(frame, geometry);
         if (badge is null)
-            return new(true, null);
+            return (new(true, null), geometry);
 
         using var line = PreparePointLine(frame, region, geometry);
         if (line is null)
-            return new(true, null);
+            return (new(true, null), geometry);
 
         var text = await ReadTextAsync(line, cancellationToken).ConfigureAwait(false);
-        return new(true, ParseResult(text.AsSpan().Trim(), badge));
+        return (new(true, ParseResult(text.AsSpan().Trim(), badge)), geometry);
     }
 
     private bool IsResultScreen(Image<Rgb24> frame, FrameGeometry geometry)
     {
+        var limit = (int)(titleTemplate.Length * TitleError * TitleError);
+        if (!geometry.Reference.Contains(TitleRegion) || !geometry.Reference.Contains(ConfirmRegion))
+            return false;
+
         using var title = new Patch(frame, TitleRegion, geometry);
-        int mismatches = 0;
-        for (int y = 0; y < TitleRegion.Height; y++)
+        return TitleMismatches(title, 0, 0, 1, limit) <= limit &&
+            ColorError(frame, ConfirmRegion, geometry, confirmTemplate) <= ConfirmError;
+    }
+
+    private FrameGeometry? AlignToTitle(Image<Rgb24> frame, FrameGeometry geometry)
+    {
+        // Search a bounded neighborhood in reference coordinates. Read the patch once and
+        // sample sparsely until a likely position is found; confirm it at full resolution.
+        const int searchStep = 2;
+        const int sampleStep = 4;
+        var neighborhood = TitleRegion;
+        neighborhood.Inflate(FrameGeometry.ReferenceViewport.Width / 12, FrameGeometry.ReferenceViewport.Height / 12);
+        var search = Rectangle.Intersect(neighborhood, geometry.Reference);
+        var maxX = search.Width - TitleRegion.Width;
+        var maxY = search.Height - TitleRegion.Height;
+        if (maxX < 0 || maxY < 0)
+            return null;
+
+        using var patch = new Patch(frame, search, geometry);
+        var best = new Point(0, 0);
+        int bestError = int.MaxValue;
+        for (int y = 0; y <= maxY; y += searchStep)
         {
-            var row = title.GetRow(y);
-            for (int x = 0; x < row.Length; x++)
+            for (int x = 0; x <= maxX; x += searchStep)
             {
-                if (IsTitleStroke(row[x]) != titleTemplate[y * row.Length + x])
-                    mismatches++;
+                int error = TitleMismatches(patch, x, y, sampleStep, bestError - 1);
+                if (error >= bestError) continue;
+                best = new Point(x, y);
+                bestError = error;
             }
         }
 
-        return mismatches <= titleTemplate.Length * TitleError * TitleError &&
-            ColorError(frame, ConfirmRegion, geometry, confirmTemplate) <= ConfirmError;
+        // Allow for sub-grid misalignment in the coarse pass.
+        var sampledPixels = ((TitleRegion.Width + sampleStep - 1) / sampleStep) *
+            ((TitleRegion.Height + sampleStep - 1) / sampleStep);
+        if (bestError > sampledPixels * 2 * TitleError * TitleError)
+            return null;
+
+        var candidate = best;
+        var limit = (int)(titleTemplate.Length * TitleError * TitleError);
+        bestError = limit + 1;
+        for (int y = Math.Max(0, candidate.Y - searchStep + 1); y <= Math.Min(maxY, candidate.Y + searchStep - 1); y++)
+        {
+            for (int x = Math.Max(0, candidate.X - searchStep + 1); x <= Math.Min(maxX, candidate.X + searchStep - 1); x++)
+            {
+                int error = TitleMismatches(patch, x, y, 1, bestError - 1);
+                if (error >= bestError) continue;
+                best = new Point(x, y);
+                bestError = error;
+            }
+        }
+
+        var offset = new Point(search.X + best.X - TitleRegion.X, search.Y + best.Y - TitleRegion.Y);
+        return bestError <= limit && offset != Point.Empty ? geometry.OffsetBy(offset) : null;
+    }
+
+    private int TitleMismatches(Patch patch, int left, int top, int step, int limit)
+    {
+        int mismatches = 0;
+        for (int y = 0; y < TitleRegion.Height; y += step)
+        {
+            var row = patch.GetRow(top + y).Slice(left, TitleRegion.Width);
+            var expected = titleTemplate.AsSpan(y * TitleRegion.Width, TitleRegion.Width);
+            for (int x = 0; x < row.Length; x += step)
+            {
+                if (IsTitleStroke(row[x]) != expected[x] && ++mismatches > limit)
+                    return mismatches;
+            }
+        }
+        return mismatches;
     }
 
     private BadgeTemplate? ReadBadge(Image<Rgb24> frame, FrameGeometry geometry)
