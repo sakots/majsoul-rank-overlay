@@ -10,11 +10,23 @@ OBSにはこのように反映されます。
 
 ## Windowsでの使い方
 
-Windows 10（バージョン2004以降）またはWindows 11と.NET 10 SDKが必要です。ポイントの読み取りに使うTesseractは設定画面から導入できます。リポジトリのルートから次のコマンドで起動します。
+Windows 10（バージョン2004以降）またはWindows 11のx64版が対象です。
+
+### 実行ファイルから起動する
+
+1. [GitHub Releases](https://github.com/sakots/majsoul-rank-overlay/releases/latest) の **Assets** から、`majsoul-rank-overlay-<バージョン>-win-x64.zip` をダウンロードします（[v0.1.0 のWindows x64版](https://github.com/sakots/majsoul-rank-overlay/releases/download/v0.1.0/majsoul-rank-overlay-v0.1.0-win-x64.zip)）。
+2. ZIPを右クリックして「すべて展開」を選びます。展開先から `RankOverlay.Windows.exe` を起動してください。`.exe` だけを取り出さず、同梱のファイルとフォルダーを同じ場所に残します。
+3. .NETランタイムは同梱されているため、.NET SDKのインストールは不要です。Tesseractは同梱されていないので、初回は下の設定手順に従って導入します。
+
+### ソースコードから起動する
+
+.NET 10 SDKをインストールし、リポジトリのルートから次のコマンドを実行します。
 
 ```powershell
 dotnet run --project src/RankOverlay.Windows
 ```
+
+### アプリを設定する
 
 1. Steam版の雀魂を起動します。タスクトレイの「設定」で「対象ウィンドウを選択」を押し、画面全体ではなく雀魂のウィンドウを選びます。
 2. Tesseractを未導入の場合は、設定で「Tesseractを導入」を押し、Windows Package Manager（WinGet）のインストール画面に従います。導入先が自動入力されたら「設定を保存」を押してください。WinGetが使えない場合やすでに別の場所へ導入済みの場合は、英語データ付きのTesseract 5の `tesseract.exe` を「参照…」から指定できます。
