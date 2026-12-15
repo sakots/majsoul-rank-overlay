@@ -2,6 +2,12 @@
 
 雀魂の段位ポイントをOBSに反映するツールです。
 
+![操作画面](images/over1.png)
+
+OBSにはこのように反映されます。
+
+![OBS](images/obs.png)
+
 ## Windowsでの使い方
 
 Windows 10（バージョン2004以降）またはWindows 11と.NET 10 SDKが必要です。ポイントの読み取りに使うTesseractは設定画面から導入できます。リポジトリのルートから次のコマンドで起動します。
