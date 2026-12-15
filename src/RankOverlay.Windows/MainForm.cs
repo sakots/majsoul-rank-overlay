@@ -16,6 +16,7 @@ internal sealed class MainForm : Form
     private readonly RadioButton _threePlayer = new() { Text = "三麻", AutoSize = true };
     private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
     private readonly NotifyIcon _tray;
+    private readonly Icon _appIcon = new(typeof(MainForm), "Assets.App.ico");
     private readonly RegionPreview _preview = new() { Dock = DockStyle.Fill };
     private readonly TextBox _threePlayerOutput = new() { Dock = DockStyle.Fill };
     private readonly TextBox _fourPlayerOutput = new() { Dock = DockStyle.Fill };
@@ -37,7 +38,7 @@ internal sealed class MainForm : Form
     internal MainForm()
     {
         Text = "雀魂段位メーター — 設定";
-        Icon = SystemIcons.Application;
+        Icon = _appIcon;
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(820, 650);
@@ -55,7 +56,7 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
-        _tray = new NotifyIcon { Icon = SystemIcons.Application, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
+        _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
         _threePlayer.Checked = _saved.ThreePlayer;
         _fourPlayer.Checked = !_saved.ThreePlayer;
@@ -177,7 +178,7 @@ internal sealed class MainForm : Form
     {
         using var dialog = new Form
         {
-            Text = "手動修正", AutoScaleMode = AutoScaleMode.Dpi, ShowInTaskbar = false,
+            Text = "手動修正", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi, ShowInTaskbar = false,
             StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
             ClientSize = new Size(480, 145), FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false
@@ -321,6 +322,7 @@ internal sealed class MainForm : Form
             _worker.Dispose();
         }
         base.Dispose(disposing);
+        if (disposing) _appIcon.Dispose();
     }
 
     private static NumericUpDown Coordinate(int minimum, int maximum) => new() { Minimum = minimum, Maximum = maximum, Width = 61 };
