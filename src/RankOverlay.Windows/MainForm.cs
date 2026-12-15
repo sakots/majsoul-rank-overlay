@@ -14,6 +14,8 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
     private readonly ContextMenuStrip _trayMenu = new();
     private readonly ToolStripMenuItem _updateStatus = new() { Enabled = false, Available = false };
+    private readonly Button? _checkUpdates;
+    private readonly Label? _updateCheckStatus;
     private Task<InstalledUpdates.CheckResult>? _updateCheck;
     private readonly RadioButton _threePlayer = new() { Text = "三麻", AutoSize = true };
     private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
@@ -61,18 +63,25 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
-        if (!OverlaySettings.IsPortable)
+        var canCheckUpdates = updatesInitialized && InstalledUpdates.CanCheck;
+        if (canCheckUpdates)
         {
-            if (updatesInitialized)
-                Shown += async (_, _) => await PrepareUpdateAsync();
-            else
-                SetUpdateStatus("自動更新を初期化できませんでした");
+            _checkUpdates = ButtonFor("更新を確認", async () => await PrepareUpdateAsync());
+            _updateCheckStatus = Caption("");
+            Shown += async (_, _) => await PrepareUpdateAsync();
+        }
+        else if (!updatesInitialized && !OverlaySettings.IsPortable)
+        {
+            SetUpdateStatus("自動更新を初期化できませんでした");
         }
         ShowSavedMatch();
         _threePlayer.CheckedChanged += async (_, _) => { if (_threePlayer.Checked) await SelectMatchAsync(true); };
         _fourPlayer.CheckedChanged += async (_, _) => { if (_fourPlayer.Checked) await SelectMatchAsync(false); };
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 10 };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = canCheckUpdates ? 11 : 10
+        };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -97,7 +106,9 @@ internal sealed class MainForm : Form
             ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
             ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 7);
         layout.Controls.Add(_settingsStatus, 0, 8);
-        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 9);
+        if (_checkUpdates is not null && _updateCheckStatus is not null)
+            layout.Controls.Add(Row(_checkUpdates, _updateCheckStatus), 0, 9);
+        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, layout.RowCount - 1);
 
         foreach (var input in new[] { _x, _y, _width, _height })
             input.ValueChanged += (_, _) => _preview.SetRegion(SelectedRegion);
@@ -312,21 +323,29 @@ internal sealed class MainForm : Form
 
     private async Task PrepareUpdateAsync()
     {
+        if (_exiting || _checkUpdates is not { Enabled: true } button) return;
+        button.Enabled = false;
+        SetUpdateStatus("更新を確認しています…");
+
         var token = _shutdown.Token;
         _updateCheck = Task.Run(() => InstalledUpdates.CheckAsync(token));
         var result = await _updateCheck;
         if (_exiting || IsDisposed) return;
 
         if (result.Pending is { } pending)
-            SetUpdateStatus($"更新 v{pending.Version} の準備ができました");
-        else if (result.Failed)
-            SetUpdateStatus("自動更新の準備に失敗しました");
+            SetUpdateStatus($"更新 v{pending.Version} は終了後に適用します。");
+        else
+        {
+            SetUpdateStatus(result.Failed ? "更新を確認できませんでした。もう一度お試しください。" : "最新版です。");
+            button.Enabled = true;
+        }
     }
 
     private void SetUpdateStatus(string status)
     {
         _updateStatus.Text = status;
         _updateStatus.Available = true;
+        if (_updateCheckStatus is not null) _updateCheckStatus.Text = status;
     }
 
     private async Task ExitAsync()

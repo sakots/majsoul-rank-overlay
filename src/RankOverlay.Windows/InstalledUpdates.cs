@@ -14,13 +14,20 @@ internal static class InstalledUpdates
 
     internal readonly record struct CheckResult(PendingUpdate? Pending, bool Failed = false);
 
+    internal static bool CanCheck => GetInstalledLocator() is not null;
+
+    private static IVelopackLocator? GetInstalledLocator()
+    {
+        if (OverlaySettings.IsPortable) return null;
+        var locator = VelopackLocator.Current;
+        return locator.CurrentlyInstalledVersion is not null && !locator.IsPortable && IsAppId(locator.AppId) ? locator : null;
+    }
+
     internal static async Task<CheckResult> CheckAsync(CancellationToken cancellationToken)
     {
         try
         {
-            if (cancellationToken.IsCancellationRequested || OverlaySettings.IsPortable) return default;
-            var locator = VelopackLocator.Current;
-            if (locator.CurrentlyInstalledVersion is null || locator.IsPortable || !IsAppId(locator.AppId)) return default;
+            if (cancellationToken.IsCancellationRequested || GetInstalledLocator() is not { } locator) return default;
 
             var manager = new UpdateManager(new GithubSource(Repository, accessToken: null, prerelease: false),
                 new UpdateOptions { ExplicitChannel = Channel }, locator);
