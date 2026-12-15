@@ -8,8 +8,10 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
 {
     internal const int FrameWidth = 2563;
     internal const int FrameHeight = 1486;
-    private static readonly string SettingsDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MajsoulRankOverlay");
+    internal static bool IsPortable { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"));
+    private static readonly string SettingsDirectory = IsPortable
+        ? Path.Combine(AppContext.BaseDirectory, "data")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MajsoulRankOverlay");
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
     private static readonly string DefaultThreePlayerOutput = Path.Combine(SettingsDirectory, "rank-3.txt");
     private static readonly string DefaultFourPlayerOutput = Path.Combine(SettingsDirectory, "rank-4.txt");
@@ -43,8 +45,8 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
             }
             return (options with
             {
-                ThreePlayerOutputPath = options.ThreePlayerOutputPath ?? DefaultThreePlayerOutput,
-                FourPlayerOutputPath = options.FourPlayerOutputPath ?? DefaultFourPlayerOutput
+                ThreePlayerOutputPath = ResolveOutputPath(options.ThreePlayerOutputPath ?? DefaultThreePlayerOutput),
+                FourPlayerOutputPath = ResolveOutputPath(options.FourPlayerOutputPath ?? DefaultFourPlayerOutput)
             }).Validate();
         }
         catch (FileNotFoundException) { return Default; }
@@ -73,14 +75,29 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
         return Path.GetFullPath(output);
     }
 
+    private static string ResolveOutputPath(string path) =>
+        IsPortable && !Path.IsPathRooted(path) ? Path.GetFullPath(path, SettingsDirectory) : path;
+
+    private static string PortableOutputPath(string path)
+    {
+        var relative = Path.GetRelativePath(SettingsDirectory, path);
+        return Path.IsPathRooted(relative) || relative == ".." ||
+               relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ? path : relative;
+    }
+
     internal void Save()
     {
+        var stored = IsPortable ? this with
+        {
+            ThreePlayerOutputPath = PortableOutputPath(ThreePlayerOutputPath),
+            FourPlayerOutputPath = PortableOutputPath(FourPlayerOutputPath)
+        } : this;
         Directory.CreateDirectory(SettingsDirectory);
         var temporary = Path.Combine(SettingsDirectory, Path.GetRandomFileName());
         try
         {
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-                JsonSerializer.Serialize(file, this);
+                JsonSerializer.Serialize(file, stored);
             File.Move(temporary, SettingsPath, overwrite: true);
         }
         finally

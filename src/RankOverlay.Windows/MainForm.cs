@@ -13,6 +13,8 @@ internal sealed class MainForm : Form
     private readonly CancellationTokenSource _shutdown = new();
     private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
     private readonly ContextMenuStrip _trayMenu = new();
+    private readonly ToolStripMenuItem _updateStatus = new() { Enabled = false, Available = false };
+    private Task<InstalledUpdates.CheckResult>? _updateCheck;
     private readonly RadioButton _threePlayer = new() { Text = "三麻", AutoSize = true };
     private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
     private readonly NotifyIcon _tray;
@@ -35,7 +37,7 @@ internal sealed class MainForm : Form
     private bool _exiting;
     private bool _canClose;
 
-    internal MainForm()
+    internal MainForm(bool updatesInitialized)
     {
         Text = "雀魂段位メーター — 設定";
         Icon = _appIcon;
@@ -55,9 +57,17 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add("設定", null, (_, _) => ShowSettings());
         _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
         _trayMenu.Items.Add(new ToolStripSeparator());
+        _trayMenu.Items.Add(_updateStatus);
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
+        if (!OverlaySettings.IsPortable)
+        {
+            if (updatesInitialized)
+                Shown += async (_, _) => await PrepareUpdateAsync();
+            else
+                SetUpdateStatus("自動更新を初期化できませんでした");
+        }
         ShowSavedMatch();
         _threePlayer.CheckedChanged += async (_, _) => { if (_threePlayer.Checked) await SelectMatchAsync(true); };
         _fourPlayer.CheckedChanged += async (_, _) => { if (_fourPlayer.Checked) await SelectMatchAsync(false); };
@@ -300,6 +310,25 @@ internal sealed class MainForm : Form
         catch (OperationCanceledException) when (_exiting) { }
     });
 
+    private async Task PrepareUpdateAsync()
+    {
+        var token = _shutdown.Token;
+        _updateCheck = Task.Run(() => InstalledUpdates.CheckAsync(token));
+        var result = await _updateCheck;
+        if (_exiting || IsDisposed) return;
+
+        if (result.Pending is { } pending)
+            SetUpdateStatus($"更新 v{pending.Version} の準備ができました");
+        else if (result.Failed)
+            SetUpdateStatus("自動更新の準備に失敗しました");
+    }
+
+    private void SetUpdateStatus(string status)
+    {
+        _updateStatus.Text = status;
+        _updateStatus.Available = true;
+    }
+
     private async Task ExitAsync()
     {
         if (_exiting) return;
@@ -312,6 +341,9 @@ internal sealed class MainForm : Form
         finally
         {
             _worker.Release();
+            // Never wait for a network request or an in-progress download at exit.
+            if (_updateCheck is { IsCompletedSuccessfully: true } check)
+                check.Result.Pending?.ScheduleOnExit();
             _canClose = true;
             Close();
         }
