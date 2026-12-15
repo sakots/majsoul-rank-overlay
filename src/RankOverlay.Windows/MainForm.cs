@@ -58,9 +58,9 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowSettings();
-        _threePlayer.Checked = _saved.ThreePlayer;
-        _fourPlayer.Checked = !_saved.ThreePlayer;
         ShowSavedMatch();
+        _threePlayer.CheckedChanged += async (_, _) => { if (_threePlayer.Checked) await SelectMatchAsync(true); };
+        _fourPlayer.CheckedChanged += async (_, _) => { if (_fourPlayer.Checked) await SelectMatchAsync(false); };
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 10 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -162,14 +162,28 @@ internal sealed class MainForm : Form
     {
         var region = SelectedRegion;
         var settings = new OverlaySettings(_threePlayerOutput.Text, _fourPlayerOutput.Text, _tesseract.Text,
-            region.X, region.Y, region.Width, region.Height, _threePlayer.Checked);
+            region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer);
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
         ShowSavedMatch();
         _settingsStatus.Text = $"設定を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
     });
 
+    private async Task SelectMatchAsync(bool threePlayer)
+    {
+        if (threePlayer == _saved.ThreePlayer || _exiting) return;
+        await CommandAsync("対局種別を切り替えられません", async () =>
+        {
+            var settings = _saved with { ThreePlayer = threePlayer };
+            _saved = await Task.Run(() => _engine.SaveSettings(settings));
+            _settingsStatus.Text = $"{_saved.MatchLabel}に切り替えました。保存先: {_saved.ActiveOutputPath}";
+        });
+        if (!_exiting) ShowSavedMatch();
+    }
+
     private void ShowSavedMatch()
     {
+        _threePlayer.Checked = _saved.ThreePlayer;
+        _fourPlayer.Checked = !_saved.ThreePlayer;
         _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
         Text = $"雀魂段位メーター — 設定（{_saved.MatchLabel}）";
     }
@@ -206,6 +220,7 @@ internal sealed class MainForm : Form
     {
         if (_commandRunning || _exiting) return;
         _commandRunning = true;
+        _threePlayer.Enabled = _fourPlayer.Enabled = false;
         await _worker.WaitAsync();
         try
         {
@@ -219,6 +234,7 @@ internal sealed class MainForm : Form
         finally
         {
             _commandRunning = false;
+            _threePlayer.Enabled = _fourPlayer.Enabled = !_exiting;
             _worker.Release();
         }
     }
