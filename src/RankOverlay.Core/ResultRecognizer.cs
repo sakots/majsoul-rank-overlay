@@ -92,7 +92,10 @@ public sealed class ResultRecognizer
         if (line is null)
             return (new(true, null), geometry);
 
-        var text = await ReadTextAsync(line, cancellationToken).ConfigureAwait(false);
+        var text = await ReadTextAsync(line, "7", cancellationToken).ConfigureAwait(false);
+        // A slash can be read as a digit in line mode. Retry the same image as a single word.
+        if (!string.IsNullOrWhiteSpace(text) && !text.Contains('/'))
+            text = await ReadTextAsync(line, "8", cancellationToken).ConfigureAwait(false);
         return (new(true, ParseResult(text.AsSpan().Trim(), badge)), geometry);
     }
 
@@ -262,7 +265,7 @@ public sealed class ResultRecognizer
             : null;
     }
 
-    private async Task<string> ReadTextAsync(Image<L8> line, CancellationToken cancellationToken)
+    private async Task<string> ReadTextAsync(Image<L8> line, string pageSegmentationMode, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(tesseractPath)
@@ -272,7 +275,7 @@ public sealed class ResultRecognizer
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            ArgumentList = { "stdin", "stdout", "-l", "eng", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789/" }
+            ArgumentList = { "stdin", "stdout", "-l", "eng", "--psm", pageSegmentationMode, "-c", "tessedit_char_whitelist=0123456789/" }
         };
 
         using var process = Process.Start(start)!;

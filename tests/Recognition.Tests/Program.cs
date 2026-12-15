@@ -22,6 +22,13 @@ var content = new Rectangle(0, 45, 2563, 1439);
 var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
 
+using (var misreadSeparator = four.Clone())
+using (var pointPatch = Load("points-544"))
+{
+    Copy(pointPatch, pointPatch.Bounds, misreadSeparator, points.Location);
+    Expect("slash misread as a digit in line mode", new(true, new("雀傑1", 544, 1200)), await recognizer.ReadAsync(misreadSeparator));
+}
+
 // Compose four-digit lines using glyphs from the game rather than a system font.
 using (var fourDigits = four.Clone())
 {
