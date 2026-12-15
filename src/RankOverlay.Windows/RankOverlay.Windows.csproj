@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RankOverlay.Core/RankOverlay.Core.csproj" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="RankOverlay.Windows.Assets.App.ico" />
     <Content Include="../../images/4players.png;../../images/3players.png" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
