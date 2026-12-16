@@ -17,6 +17,7 @@ internal sealed class MainForm : Form
     private readonly Button? _checkUpdates;
     private readonly Label? _updateCheckStatus;
     private Task<InstalledUpdates.CheckResult>? _updateCheck;
+    private readonly RadioButton _autoMode = new() { Text = "自動", AutoSize = true };
     private readonly RadioButton _threePlayer = new() { Text = "三麻", AutoSize = true };
     private readonly RadioButton _fourPlayer = new() { Text = "四麻", AutoSize = true };
     private readonly NotifyIcon _tray;
@@ -75,6 +76,7 @@ internal sealed class MainForm : Form
             SetUpdateStatus("自動更新を初期化できませんでした");
         }
         ShowSavedMatch();
+        _autoMode.CheckedChanged += async (_, _) => { if (_autoMode.Checked) await SelectMatchAsync(null); };
         _threePlayer.CheckedChanged += async (_, _) => { if (_threePlayer.Checked) await SelectMatchAsync(true); };
         _fourPlayer.CheckedChanged += async (_, _) => { if (_fourPlayer.Checked) await SelectMatchAsync(false); };
 
@@ -102,7 +104,7 @@ internal sealed class MainForm : Form
         layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))), 0, 5);
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
             ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 6);
-        layout.Controls.Add(Row(Caption("対局種別"), _threePlayer, _fourPlayer,
+        layout.Controls.Add(Row(Caption("対局種別"), _autoMode, _threePlayer, _fourPlayer,
             ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
             ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 7);
         layout.Controls.Add(_settingsStatus, 0, 8);
@@ -183,28 +185,29 @@ internal sealed class MainForm : Form
     {
         var region = SelectedRegion;
         var settings = new OverlaySettings(_threePlayerOutput.Text, _fourPlayerOutput.Text, _tesseract.Text,
-            region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer);
+            region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer, _saved.AutoMatchMode);
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
         ShowSavedMatch();
-        _settingsStatus.Text = $"設定を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
+        _settingsStatus.Text = "設定を保存しました。";
     });
 
-    private async Task SelectMatchAsync(bool threePlayer)
+    private async Task SelectMatchAsync(bool? threePlayer)
     {
-        if (threePlayer == _saved.ThreePlayer || _exiting) return;
+        if (threePlayer == _saved.ManualThreePlayer || _exiting) return;
         await CommandAsync("対局種別を切り替えられません", async () =>
         {
-            var settings = _saved with { ThreePlayer = threePlayer };
+            var settings = _saved with { AutoMatchMode = threePlayer is null, ThreePlayer = threePlayer ?? _saved.ThreePlayer };
             _saved = await Task.Run(() => _engine.SaveSettings(settings));
-            _settingsStatus.Text = $"{_saved.MatchLabel}に切り替えました。保存先: {_saved.ActiveOutputPath}";
+            _settingsStatus.Text = $"対局種別を「{_saved.MatchLabel}」に切り替えました。";
         });
         if (!_exiting) ShowSavedMatch();
     }
 
     private void ShowSavedMatch()
     {
-        _threePlayer.Checked = _saved.ThreePlayer;
-        _fourPlayer.Checked = !_saved.ThreePlayer;
+        _autoMode.Checked = _saved.AutoMatchMode;
+        _threePlayer.Checked = _saved.ManualThreePlayer == true;
+        _fourPlayer.Checked = _saved.ManualThreePlayer == false;
         _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
         Text = $"雀魂段位メーター — 設定（{_saved.MatchLabel}）";
     }
@@ -215,7 +218,7 @@ internal sealed class MainForm : Form
         {
             Text = "手動修正", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi, ShowInTaskbar = false,
             StartPosition = Visible ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen,
-            ClientSize = new Size(480, 145), FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new Size(480, 175), FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false
         };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1 };
@@ -223,25 +226,43 @@ internal sealed class MainForm : Form
         var input = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "雀傑1 673/1200", AccessibleName = "段位とポイント" };
         var save = new Button { Text = "保存", AutoSize = true, Enabled = false, DialogResult = DialogResult.OK };
         var cancel = new Button { Text = "キャンセル", AutoSize = true, DialogResult = DialogResult.Cancel };
-        input.TextChanged += (_, _) => save.Enabled = !string.IsNullOrWhiteSpace(input.Text);
+        var mode = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "手動修正の対局種別",
+            Enabled = _saved.AutoMatchMode
+        };
+        mode.Items.AddRange(["三麻", "四麻"]);
+        mode.SelectedIndex = _engine.ActiveThreePlayer is { } three ? (three ? 0 : 1) : -1;
+        var destination = Caption("");
+        void UpdateDestination()
+        {
+            bool selected = mode.SelectedIndex >= 0;
+            destination.Text = selected ? $"保存先: {_saved.OutputPath(mode.SelectedIndex == 0)}" : "保存先の対局種別を選んでください。";
+            save.Enabled = selected && !string.IsNullOrWhiteSpace(input.Text);
+        }
+        mode.SelectedIndexChanged += (_, _) => UpdateDestination();
+        input.TextChanged += (_, _) => UpdateDestination();
+        UpdateDestination();
         dialog.AcceptButton = save;
         dialog.CancelButton = cancel;
         dialog.Controls.Add(layout);
         layout.Controls.Add(Caption("段位とポイントを1行で入力してください。"));
         layout.Controls.Add(input);
-        layout.Controls.Add(Caption($"{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}"));
+        layout.Controls.Add(Row(Caption("対局種別"), mode));
+        layout.Controls.Add(destination);
         layout.Controls.Add(Row(save, cancel));
         if (dialog.ShowDialog(Visible ? this : null) != DialogResult.OK || _exiting) return;
         var text = input.Text.Trim();
-        await Task.Run(() => _engine.Correct(text));
-        _settingsStatus.Text = $"手動修正を保存しました。{_saved.MatchLabel}の保存先: {_saved.ActiveOutputPath}";
+        bool threePlayer = mode.SelectedIndex == 0;
+        await Task.Run(() => _engine.Correct(text, threePlayer));
+        _settingsStatus.Text = $"手動修正を保存しました。{OverlaySettings.ModeLabel(threePlayer)}の保存先: {_saved.OutputPath(threePlayer)}";
     });
 
     private async Task CommandAsync(string title, Func<Task> command)
     {
         if (_commandRunning || _exiting) return;
         _commandRunning = true;
-        _threePlayer.Enabled = _fourPlayer.Enabled = false;
+        _autoMode.Enabled = _threePlayer.Enabled = _fourPlayer.Enabled = false;
         await _worker.WaitAsync();
         try
         {
@@ -255,7 +276,7 @@ internal sealed class MainForm : Form
         finally
         {
             _commandRunning = false;
-            _threePlayer.Enabled = _fourPlayer.Enabled = !_exiting;
+            _autoMode.Enabled = _threePlayer.Enabled = _fourPlayer.Enabled = !_exiting;
             _worker.Release();
         }
     }

@@ -8,8 +8,12 @@ internal sealed class DesktopEngine(OverlaySettings settings)
 {
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private OverlaySettings _settings = settings;
-    private readonly MatchOutput _writer = new(settings.ActiveOutputPath, settings.ThreePlayer);
+    private static readonly string Templates = Path.Combine(AppContext.BaseDirectory, "templates");
+    private readonly MatchOutput _writer = new(settings.ThreePlayerOutputPath, settings.FourPlayerOutputPath, settings.ManualThreePlayer);
     private ResultRecognizer? _recognizer;
+    private MatchModeRecognizer? _modeRecognizer;
+
+    internal bool? ActiveThreePlayer => _writer.ActiveThreePlayer;
     private WindowsCapture? _capture;
 
     // The form serializes all calls, including manual correction and option changes.
@@ -25,7 +29,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
     {
         var capture = _capture;
         _capture = null;
-        _writer.Observe(null, _clock.Elapsed);
+        _writer.ResetCapture(_clock.Elapsed);
         capture?.Dispose();
     }
 
@@ -33,7 +37,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
     {
         settings = settings.Validate();
         settings.Save();
-        _writer.Configure(settings.ActiveOutputPath, settings.ThreePlayer);
+        _writer.Configure(settings.ThreePlayerOutputPath, settings.FourPlayerOutputPath, settings.ManualThreePlayer);
         if (_settings.Region != settings.Region || _settings.TesseractPath != settings.TesseractPath)
             _writer.Observe(null, _clock.Elapsed);
         if (_settings.TesseractPath != settings.TesseractPath)
@@ -42,7 +46,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
         return settings;
     }
 
-    internal void Correct(string text) => _writer.Correct(text);
+    internal void Correct(string text, bool threePlayer) => _writer.Correct(text, threePlayer);
 
     internal void SaveCapture(string path)
     {
@@ -69,10 +73,13 @@ internal sealed class DesktopEngine(OverlaySettings settings)
 
             var geometry = FrameGeometry.Detect(frame);
             FrameReading reading;
+            bool? detectedThreePlayer = null;
             try
             {
-                _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Path.Combine(AppContext.BaseDirectory, "templates"));
+                _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Templates);
                 (reading, geometry) = await _recognizer.ReadWithGeometryAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
+                if (_settings.AutoMatchMode && !reading.IsResultScreen)
+                    detectedThreePlayer = (_modeRecognizer ??= new MatchModeRecognizer(Templates)).ReadThreePlayer(frame, geometry);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -88,7 +95,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
             }
             try
             {
-                _writer.Observe(reading, timestamp);
+                _writer.Observe(reading, timestamp, detectedThreePlayer);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
@@ -100,6 +107,12 @@ internal sealed class DesktopEngine(OverlaySettings settings)
                 : reading.IsResultScreen
                     ? "段位・ポイントを確定できません。表示は維持します。必要に応じて読み取り範囲を確認してください。"
                     : $"結果画面を待っています: {capture.Name}\r\n終局後は「終局」と「確認」がプレビューに映っているか確認してください。";
+            if (_settings.AutoMatchMode)
+                status = _writer.ActiveThreePlayer is { } mode
+                    ? $"自動判定: {OverlaySettings.ModeLabel(mode)}　{status}"
+                    : reading.IsResultScreen
+                        ? "対局種別を確定できません。出力は維持します。"
+                        : $"自動判定: 未確定　{status}";
             return new(true, preview, status, geometry);
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or SharpGen.Runtime.SharpGenException)
