@@ -15,28 +15,20 @@ public sealed class ResultRecognizer
     // Normalized RMSE thresholds leave room for resizing without accepting the nearest badge by default.
     private const double TitleError = 0.22;
     private const double ConfirmError = 0.10;
-    private const double BadgeError = 0.07;
-    private const double BadgeMargin = 0.06;
-
+    private const double TierMatchMinimum = 0.90;
+    private const double TierMatchMargin = 0.10;
+    private const int OutlineTolerance = 3;
     private static readonly Rectangle TitleRegion = new(1200, 125, 146, 80);
     private static readonly Rectangle ConfirmRegion = new(2180, 1320, 315, 90);
-    private static readonly Rectangle BadgeRegion = new(1670, 594, 320, 355);
-    // The two registered ranks have an unlit leftmost star, which lies outside the emblem crop.
-    private static readonly Rectangle LeftStarRegion = new(1588, 749, 53, 56);
-
-    private static readonly Rectangle NoviceEmblemRegion = new(1750, 690, 145, 100);
-    private static readonly Rectangle NoviceFirstStar = new(1733, 912, 13, 13);
-    private static readonly Rectangle NoviceSecondStar = new(1667, 870, 13, 13);
-    private static readonly Rectangle NoviceThirdStar = new(1601, 773, 13, 13);
-    private static readonly RankDefinition NoviceOne = new("初心1", 20);
-    private static readonly RankDefinition NoviceTwo = new("初心2", 80);
-    private readonly Rgb24[] noviceEmblem;
+    private static readonly Rectangle EmblemRegion = new(1671, 588, 323, 320);
+    private static readonly Rectangle FirstStar = new(1733, 912, 13, 13);
+    private static readonly Rectangle SecondStar = new(1667, 870, 13, 13);
+    private static readonly Rectangle ThirdStar = new(1601, 773, 13, 13);
 
     private readonly string tesseractPath;
     private readonly bool[] titleTemplate;
     private readonly Rgb24[] confirmTemplate;
-    private readonly Rgb24[] leftStarTemplate;
-    private readonly BadgeTemplate[] badges;
+    private readonly TierTemplate[] tiers;
 
     public static Rectangle DefaultPointRegion => new(2128, 724, 242, 43);
 
@@ -45,7 +37,6 @@ public sealed class ResultRecognizer
         ArgumentException.ThrowIfNullOrWhiteSpace(tesseractPath);
         this.tesseractPath = tesseractPath;
 
-        BadgeTemplate fourPlayerBadge;
         using (var fourPlayers = Image.Load<Rgb24>(Path.Combine(templateDirectory, "4players.png")))
         {
             using var title = new Patch(fourPlayers, TitleRegion, FrameGeometry.Template);
@@ -58,14 +49,17 @@ public sealed class ResultRecognizer
             }
 
             confirmTemplate = LoadTemplate(fourPlayers, ConfirmRegion);
-            leftStarTemplate = LoadTemplate(fourPlayers, LeftStarRegion);
-            fourPlayerBadge = new("雀傑1", 1200, LoadTemplate(fourPlayers, BadgeRegion));
         }
 
-        using var threePlayers = Image.Load<Rgb24>(Path.Combine(templateDirectory, "3players.png"));
-        badges = [fourPlayerBadge, new("雀傑2", 1400, LoadTemplate(threePlayers, BadgeRegion))];
-        using var novice = Image.Load<Rgb24>(Path.Combine(templateDirectory, "novice-emblem.png"));
-        noviceEmblem = LoadTemplate(novice, novice.Bounds);
+        string rankTemplates = Path.Combine(templateDirectory, "rank");
+        tiers =
+        [
+            LoadTier(rankTemplates, "shoshin", "初心", [20, 80, 200]),
+            LoadTier(rankTemplates, "janshi", "雀士", [600, 800, 1000]),
+            LoadTier(rankTemplates, "janketshu", "雀傑", [1200, 1400, 2000]),
+            LoadTier(rankTemplates, "jangou", "雀豪", [2800, 3200, 3600]),
+            LoadTier(rankTemplates, "jansei", "雀聖", [4000, 6000, 9000])
+        ];
     }
 
     public async Task<FrameReading> ReadAsync(
@@ -94,8 +88,7 @@ public sealed class ResultRecognizer
             !geometry.Reference.Contains(region))
             return (new(true, null), geometry);
 
-        var badge = ReadBadge(frame, geometry);
-        if (badge is null)
+        if (ReadBadge(frame, geometry) is not { } badge)
             return (new(true, null), geometry);
 
         using var line = PreparePointLine(frame, region, geometry);
@@ -193,36 +186,68 @@ public sealed class ResultRecognizer
 
     private RankDefinition? ReadBadge(Image<Rgb24> frame, FrameGeometry geometry)
     {
-        if (ColorError(frame, NoviceEmblemRegion, geometry, noviceEmblem) <= BadgeError)
-        {
-            if (!IsLitStar(frame, NoviceFirstStar, geometry) || IsLitStar(frame, NoviceThirdStar, geometry))
-                return null;
-            return IsLitStar(frame, NoviceSecondStar, geometry) ? NoviceTwo : NoviceOne;
-        }
+        if (!IsLitStar(frame, FirstStar, geometry)) return null;
+        bool second = IsLitStar(frame, SecondStar, geometry);
+        bool third = IsLitStar(frame, ThirdStar, geometry);
+        if (third && !second) return null;
 
-        if (ColorError(frame, LeftStarRegion, geometry, leftStarTemplate) > BadgeError)
-            return null;
-
-        using var patch = new Patch(frame, BadgeRegion, geometry);
-        BadgeTemplate? best = null;
-        double bestError = double.PositiveInfinity;
-        double nextError = double.PositiveInfinity;
-        foreach (var badge in badges)
+        using var patch = new Patch(frame, EmblemRegion, geometry);
+        TierTemplate? best = null;
+        double bestMatch = 0, nextMatch = 0;
+        foreach (var tier in tiers)
         {
-            double error = ColorError(patch, badge.Pixels, BadgeRegion.Height);
-            if (error < bestError)
+            int hits = 0;
+            foreach (var point in tier.Outline)
+                if (HasLightOutline(patch, point)) hits++;
+            double match = (double)hits / tier.Outline.Length;
+            if (match > bestMatch)
             {
-                nextError = bestError;
-                bestError = error;
-                best = badge;
+                nextMatch = bestMatch;
+                bestMatch = match;
+                best = tier;
             }
-            else if (error < nextError)
+            else
             {
-                nextError = error;
+                nextMatch = Math.Max(nextMatch, match);
             }
         }
 
-        return bestError <= BadgeError && nextError - bestError >= BadgeMargin ? best : null;
+        return best is not null && bestMatch >= TierMatchMinimum && bestMatch - nextMatch >= TierMatchMargin
+            ? best.Ranks[third ? 2 : second ? 1 : 0]
+            : null;
+    }
+
+    private static bool HasLightOutline(Patch patch, Point part)
+    {
+        for (int y = part.Y - OutlineTolerance; y <= part.Y + OutlineTolerance; y += OutlineTolerance)
+        {
+            var row = patch.GetRow(y);
+            for (int x = part.X - OutlineTolerance; x <= part.X + OutlineTolerance; x += OutlineTolerance)
+            {
+                var pixel = row[x];
+                if (pixel.R >= 190 && pixel.G >= 190 && pixel.B >= 190) return true;
+            }
+        }
+        return false;
+    }
+
+    private static TierTemplate LoadTier(string directory, string file, string name, int[] limits)
+    {
+        using var icon = Image.Load<Rgba32>(Path.Combine(directory, file + ".png"));
+        // Only the lower character distinguishes 士, 傑, 豪, and 聖. Ignore transparent pixels
+        // and the colored emblem behind the lettering, which can change shape with the star count.
+        var outline = new List<Point>();
+        for (int y = 115; y < 229; y += 2)
+        {
+            var row = icon.DangerousGetPixelRowMemory(y).Span;
+            for (int x = 34; x < 232; x += 2)
+            {
+                var color = row[x];
+                if (color.A >= 240 && color.R >= 224 && color.G >= 224 && color.B >= 224)
+                    outline.Add(new(x * EmblemRegion.Width / icon.Width, y * EmblemRegion.Height / icon.Height));
+            }
+        }
+        return new(outline.ToArray(), [new(name + "1", limits[0]), new(name + "2", limits[1]), new(name + "3", limits[2])]);
     }
 
     private static bool IsLitStar(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry)
@@ -354,8 +379,8 @@ public sealed class ResultRecognizer
         return new(badge.Rank, points, limit);
     }
 
-    private record RankDefinition(string Rank, int Limit);
-    private sealed record BadgeTemplate(string Rank, int Limit, Rgb24[] Pixels) : RankDefinition(Rank, Limit);
+    private readonly record struct RankDefinition(string Rank, int Limit);
+    private sealed record TierTemplate(Point[] Outline, RankDefinition[] Ranks);
 
     private readonly struct Patch : IDisposable
     {

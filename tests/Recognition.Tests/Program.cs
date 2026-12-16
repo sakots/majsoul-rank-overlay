@@ -114,7 +114,7 @@ using (var unknownBadge = four.Clone())
 using (var extraStar = three.Clone())
 {
     Fill(extraStar, new Rectangle(1588, 749, 53, 56), new Rgb24(246, 182, 94));
-    Expect("two-star emblem with an unexpected filled star", new(true, null), await withoutOcr.ReadAsync(extraStar));
+    Expect("three lit stars with a two-star point limit", new(true, null), await recognizer.ReadAsync(extraStar));
 }
 
 using (var mismatchedLimit = four.Clone())
@@ -173,6 +173,34 @@ using (var novice = Load("rank/shoshin-2"))
     Expect("one lit star and novice one points", new(true, new("初心1", 9, 20)), await recognizer.ReadAsync(noviceOne));
     Fill(noviceOne, Rectangle.Ceiling(noviceGeometry.ToFrame(new Rectangle(1732, 911, 15, 15))), default);
     Expect("novice badge without lit stars", new(true, null), await recognizer.ReadAsync(noviceOne));
+}
+
+using (var pointLines = Load("rank-point-test-lines"))
+{
+    var cases = new (string Asset, string Rank, int Stars, int Points, int Limit)[]
+    {
+        ("shoshin", "初心", 3, 95, 200),
+        ("janshi", "雀士", 1, 350, 600), ("janshi", "雀士", 2, 607, 800), ("janshi", "雀士", 3, 760, 1000),
+        ("janketshu", "雀傑", 3, 1570, 2000),
+        ("jangou", "雀豪", 1, 1800, 2800), ("jangou", "雀豪", 2, 2180, 3200), ("jangou", "雀豪", 3, 2750, 3600),
+        ("jansei", "雀聖", 1, 2880, 4000), ("jansei", "雀聖", 2, 5080, 6000), ("jansei", "雀聖", 3, 7020, 9000)
+    };
+    for (int i = 0; i < cases.Length; i++)
+    {
+        var (asset, rank, stars, pointsRead, limit) = cases[i];
+        using var fixture = (stars == 1 ? four : three).Clone();
+        var emblemRegion = new Rectangle(1671, 588, 323, 320);
+        Fill(fixture, emblemRegion, default);
+        using var emblem = Image.Load<Rgba32>(Path.Combine(images, "rank", asset + ".png"));
+        emblem.Mutate(context => context.Resize(emblemRegion.Size));
+        fixture.Mutate(context => context.DrawImage(emblem, emblemRegion.Location, 1f));
+        if (stars >= 2)
+            Copy(three, new Rectangle(1667, 870, 13, 13), fixture, new Point(1667, 870));
+        if (stars == 3)
+            Copy(three, new Rectangle(1667, 870, 13, 13), fixture, new Point(1601, 773));
+        Copy(pointLines, new Rectangle(0, i * points.Height, points.Width, points.Height), fixture, points.Location);
+        Expect($"provisional {rank}{stars}", new(true, new($"{rank}{stars}", pointsRead, limit)), await recognizer.ReadAsync(fixture));
+    }
 }
 
 Console.WriteLine("Recognition screenshot tests passed.");
