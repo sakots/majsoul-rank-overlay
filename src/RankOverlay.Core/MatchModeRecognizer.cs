@@ -9,10 +9,11 @@ public sealed class MatchModeRecognizer(string templateDirectory)
     // Crop only 三人 / 四人, excluding the rank room and 東 / 南 labels.
     private const int Width = 82;
     private const int Height = 48;
-    private const int Tolerance = 2;
-    private const int SampleWidth = Width + 2 * Tolerance;
-    private const int SampleHeight = Height + 2 * Tolerance;
-    private static readonly Rectangle Region = new(245 - Tolerance, 296 - Tolerance, SampleWidth, SampleHeight);
+    private const int HorizontalTolerance = 12;
+    private const int VerticalTolerance = 2;
+    private const int SampleWidth = Width + 2 * HorizontalTolerance;
+    private const int SampleHeight = Height + 2 * VerticalTolerance;
+    private static readonly Rectangle Region = new(245 - HorizontalTolerance, 296 - VerticalTolerance, SampleWidth, SampleHeight);
     private readonly bool[] _three = Load(Path.Combine(templateDirectory, "match-mode", "three-player.png"));
     private readonly bool[] _four = Load(Path.Combine(templateDirectory, "match-mode", "four-player.png"));
 
@@ -42,8 +43,8 @@ public sealed class MatchModeRecognizer(string templateDirectory)
     private static double BestDistance(ReadOnlySpan<bool> samples, bool[] template)
     {
         double best = 1;
-        for (int dy = 0; dy <= 2 * Tolerance; dy++)
-        for (int dx = 0; dx <= 2 * Tolerance; dx++)
+        for (int dy = 0; dy <= 2 * VerticalTolerance; dy++)
+        for (int dx = 0; dx <= 2 * HorizontalTolerance; dx++)
         {
             int ink = 0, different = 0;
             for (int y = 0; y < Height; y++)

@@ -148,9 +148,10 @@ using (var moved = four.Clone())
 var modeRecognizer = new MatchModeRecognizer(templates);
 foreach (var (name, threePlayer) in new[]
 {
-    ("captures/3players/in-play", true),
-    ("captures/4players/in-play-east-1", false),
-    ("captures/4players/in-play-east-3", false),
+    ("captures/3players/in-play/east-1", true),
+    ("captures/3players/in-play/east-1a", true),
+    ("captures/4players/in-play/east-1", false),
+    ("captures/4players/in-play/east-3", false),
     (friendlyCapture, false)
 })
 {
