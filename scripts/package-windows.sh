@@ -123,7 +123,7 @@ dotnet tool install vpk --version "$vpk_version" --tool-path "$work/tools"
 "$work/tools/vpk" '[win]' pack --skip-updates --legacyConsole \
     --packId "$app_id" --packVersion "$version" --packDir "$publish" \
     --outputDir "$packed" --channel "$channel" --runtime win10.0.19041-x64 \
-    --mainExe "$main_exe" --packTitle '雀魂段位メーター' --packAuthors sakots \
+    --mainExe "$main_exe" --packTitle 'majsoul - 雀魂段位メーター' --packAuthors sakots \
     --icon "$project/Assets/App.ico" --shortcuts StartMenuRoot --delta None --noPortable
 
 feed="releases.$channel.json"

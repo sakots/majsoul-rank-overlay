@@ -15,7 +15,7 @@ Windows 10（バージョン2004以降）またはWindows 11のx64版が対象�
 ### インストール版（自動アップデートあり）
 
 1. [GitHub Releases](https://github.com/sakots/majsoul-rank-overlay/releases/latest) の **Assets** から、`majsoul-rank-overlay-v<バージョン>-win-x64-setup.exe` をダウンロードして起動します。
-2. インストール後はスタートメニューから「雀魂段位メーター」を起動します。従来のZIP版で `%LOCALAPPDATA%\MajsoulRankOverlay` に保存していた設定やテキストは引き続き使用します。
+2. インストール後はスタートメニューの「majsoul - 雀魂段位メーター」を起動します。スタートメニューのアプリを検索できるランチャーでも `majsoul` で探せます。従来のZIP版で `%LOCALAPPDATA%\MajsoulRankOverlay` に保存していた設定やテキストは引き続き使用します。
 3. 起動時にGitHubの正式リリースを確認して、更新があればバックグラウンドで取得します。更新はタスクトレイから「終了」した後に適用し、対局中や配信中にアプリを再起動しません。次回の起動で新版を利用できます。起動後に確認したい場合は、設定ウィンドウの「更新を確認」を押してください。確認結果はボタンの横に表示されます。
 
 ### ポータブル版（インストール不要）
@@ -67,6 +67,10 @@ dotnet run --project src/RankOverlay.Windows
 - [配布ファイルを作る](docs/windows-packaging.md)
 
 ## 更新履歴
+
+### [2026/12/16] v0.1.4
+
+- インストール版を Windows のスタートメニューや対応するランチャーで `majsoul` と検索できるよう修正。
 
 ### [2026/12/15] v0.1.3
 
