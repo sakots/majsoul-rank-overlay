@@ -37,9 +37,9 @@ public sealed class ResultRecognizer
         ArgumentException.ThrowIfNullOrWhiteSpace(tesseractPath);
         this.tesseractPath = tesseractPath;
 
-        using (var fourPlayers = Image.Load<Rgb24>(Path.Combine(templateDirectory, "4players.png")))
+        using (var resultScreen = Image.Load<Rgb24>(Path.Combine(templateDirectory, "result-screen.png")))
         {
-            using var title = new Patch(fourPlayers, TitleRegion, FrameGeometry.Template);
+            using var title = new Patch(resultScreen, TitleRegion, FrameGeometry.Template);
             titleTemplate = new bool[TitleRegion.Width * TitleRegion.Height];
             for (int y = 0; y < TitleRegion.Height; y++)
             {
@@ -48,17 +48,17 @@ public sealed class ResultRecognizer
                     titleTemplate[y * row.Length + x] = IsTitleStroke(row[x]);
             }
 
-            confirmTemplate = LoadTemplate(fourPlayers, ConfirmRegion);
+            confirmTemplate = LoadTemplate(resultScreen, ConfirmRegion);
         }
 
         string rankTemplates = Path.Combine(templateDirectory, "rank");
         tiers =
         [
-            LoadTier(rankTemplates, "shoshin", "初心", [20, 80, 200]),
-            LoadTier(rankTemplates, "janshi", "雀士", [600, 800, 1000]),
-            LoadTier(rankTemplates, "janketshu", "雀傑", [1200, 1400, 2000]),
-            LoadTier(rankTemplates, "jangou", "雀豪", [2800, 3200, 3600]),
-            LoadTier(rankTemplates, "jansei", "雀聖", [4000, 6000, 9000])
+            LoadTier(rankTemplates, "novice", "初心", [20, 80, 200]),
+            LoadTier(rankTemplates, "adept", "雀士", [600, 800, 1000]),
+            LoadTier(rankTemplates, "expert", "雀傑", [1200, 1400, 2000]),
+            LoadTier(rankTemplates, "master", "雀豪", [2800, 3200, 3600]),
+            LoadTier(rankTemplates, "saint", "雀聖", [4000, 6000, 9000])
         ];
     }
 

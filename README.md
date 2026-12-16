@@ -2,11 +2,11 @@
 
 雀魂の段位ポイントをOBSに反映するツールです。
 
-![操作画面](images/over1.png)
+![操作画面](images/docs/settings.png)
 
 OBSにはこのように反映されます。
 
-![OBS](images/obs.png)
+![OBS](images/docs/obs-preview.png)
 
 ## Windowsでの使い方
 
@@ -65,6 +65,13 @@ dotnet run --project src/RankOverlay.Windows
 
 - [Windows実機での検証](docs/windows-verification.md)
 - [配布ファイルを作る](docs/windows-packaging.md)
+
+画像は用途別に管理します。
+
+- `images/captures/3players/`・`images/captures/4players/`：検証用の元キャプチャ。追加の対局画像はここに置きます。
+- `images/templates/`：アプリに同梱する認識用画像。
+- `images/fixtures/`：認識テスト用の切り出し・合成素材。
+- `images/docs/`：READMEなどに掲載する画像。
 
 ## 更新履歴
 
