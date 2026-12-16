@@ -58,7 +58,7 @@ dotnet publish "$project/RankOverlay.Windows.csproj" --configuration Release \
     --runtime "$channel" --self-contained true -p:Version="$version" \
     -p:DebugType=None --output "$publish"
 
-for entry in "$main_exe" templates/3players.png templates/4players.png templates/mode-3.png templates/mode-4.png; do
+for entry in "$main_exe" templates/3players.png templates/4players.png templates/mode-3.png templates/mode-4.png templates/novice-emblem.png; do
     [[ -s $publish/$entry ]] || fail "publish is missing $entry"
 done
 private_entry=$(find "$publish" \( -iname '*.lic' -o -iname portable.flag -o \

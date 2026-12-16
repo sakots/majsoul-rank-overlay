@@ -15,6 +15,6 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="RankOverlay.Windows.Assets.App.ico" />
-    <Content Include="../../images/4players.png;../../images/3players.png;../../images/mode-3.png;../../images/mode-4.png" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../images/4players.png;../../images/3players.png;../../images/mode-3.png;../../images/mode-4.png;../../images/novice-emblem.png" Link="templates/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

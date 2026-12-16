@@ -161,6 +161,20 @@ void ExpectMode(string name, bool? expected, Image<Rgb24> frame)
         throw new InvalidOperationException($"{name}: expected mode {expected?.ToString() ?? "unknown"}, got {actual?.ToString() ?? "unknown"}");
 }
 
+using (var novice = Load("rank/shoshin-2"))
+{
+    var noviceTwo = new FrameReading(true, new RankResult("初心2", 0, 80));
+    Expect("novice promotion with zero points", noviceTwo, await recognizer.ReadAsync(novice));
+    using var noviceOnePoints = Load("novice-one-points");
+    var (_, noviceGeometry) = await recognizer.ReadWithGeometryAsync(novice, FrameGeometry.Detect(novice));
+    using var noviceOne = novice.Clone();
+    Fill(noviceOne, Rectangle.Ceiling(noviceGeometry.ToFrame(new Rectangle(1666, 869, 15, 15))), default);
+    Copy(noviceOnePoints, noviceOnePoints.Bounds, noviceOne, Rectangle.Round(noviceGeometry.ToFrame(points)).Location);
+    Expect("one lit star and novice one points", new(true, new("初心1", 9, 20)), await recognizer.ReadAsync(noviceOne));
+    Fill(noviceOne, Rectangle.Ceiling(noviceGeometry.ToFrame(new Rectangle(1732, 911, 15, 15))), default);
+    Expect("novice badge without lit stars", new(true, null), await recognizer.ReadAsync(noviceOne));
+}
+
 Console.WriteLine("Recognition screenshot tests passed.");
 
 async Task ExpectScreenshot(string name, RankResult result, int[] scales)

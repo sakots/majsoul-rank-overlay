@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/RankOverlay.Core/RankOverlay.Core.csproj" />
     <None Include="../../images/*.png" Link="images/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../images/rank/shoshin-2.png" Link="images/rank/shoshin-2.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

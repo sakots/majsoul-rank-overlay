@@ -24,6 +24,14 @@ public sealed class ResultRecognizer
     // The two registered ranks have an unlit leftmost star, which lies outside the emblem crop.
     private static readonly Rectangle LeftStarRegion = new(1588, 749, 53, 56);
 
+    private static readonly Rectangle NoviceEmblemRegion = new(1750, 690, 145, 100);
+    private static readonly Rectangle NoviceFirstStar = new(1733, 912, 13, 13);
+    private static readonly Rectangle NoviceSecondStar = new(1667, 870, 13, 13);
+    private static readonly Rectangle NoviceThirdStar = new(1601, 773, 13, 13);
+    private static readonly RankDefinition NoviceOne = new("初心1", 20);
+    private static readonly RankDefinition NoviceTwo = new("初心2", 80);
+    private readonly Rgb24[] noviceEmblem;
+
     private readonly string tesseractPath;
     private readonly bool[] titleTemplate;
     private readonly Rgb24[] confirmTemplate;
@@ -56,6 +64,8 @@ public sealed class ResultRecognizer
 
         using var threePlayers = Image.Load<Rgb24>(Path.Combine(templateDirectory, "3players.png"));
         badges = [fourPlayerBadge, new("雀傑2", 1400, LoadTemplate(threePlayers, BadgeRegion))];
+        using var novice = Image.Load<Rgb24>(Path.Combine(templateDirectory, "novice-emblem.png"));
+        noviceEmblem = LoadTemplate(novice, novice.Bounds);
     }
 
     public async Task<FrameReading> ReadAsync(
@@ -181,8 +191,15 @@ public sealed class ResultRecognizer
         return mismatches;
     }
 
-    private BadgeTemplate? ReadBadge(Image<Rgb24> frame, FrameGeometry geometry)
+    private RankDefinition? ReadBadge(Image<Rgb24> frame, FrameGeometry geometry)
     {
+        if (ColorError(frame, NoviceEmblemRegion, geometry, noviceEmblem) <= BadgeError)
+        {
+            if (!IsLitStar(frame, NoviceFirstStar, geometry) || IsLitStar(frame, NoviceThirdStar, geometry))
+                return null;
+            return IsLitStar(frame, NoviceSecondStar, geometry) ? NoviceTwo : NoviceOne;
+        }
+
         if (ColorError(frame, LeftStarRegion, geometry, leftStarTemplate) > BadgeError)
             return null;
 
@@ -206,6 +223,16 @@ public sealed class ResultRecognizer
         }
 
         return bestError <= BadgeError && nextError - bestError >= BadgeMargin ? best : null;
+    }
+
+    private static bool IsLitStar(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry)
+    {
+        using var patch = new Patch(frame, region, geometry);
+        int lit = 0;
+        for (int y = 0; y < region.Height; y++)
+        foreach (var pixel in patch.GetRow(y))
+            if (pixel.R >= 170 && pixel.G >= 100 && pixel.R - pixel.B >= 65) lit++;
+        return lit > region.Width * region.Height / 2;
     }
 
     private static bool IsTitleStroke(Rgb24 pixel) => pixel.R >= 184 && pixel.G >= 184 && pixel.B >= 184;
@@ -255,7 +282,7 @@ public sealed class ResultRecognizer
             for (int x = 0; x < colors.Length; x++)
             {
                 var p = colors[x];
-                if (p.G > 153 && p.B > 153 && p.G - p.R >= 59 && p.B - p.R >= 59)
+                if (p.G > 128 && p.B > 128 && p.G - p.R >= 48 && p.B - p.R >= 48)
                 {
                     pixels[x] = default;
                     hasInk = true;
@@ -313,7 +340,7 @@ public sealed class ResultRecognizer
         }
     }
 
-    private static RankResult? ParseResult(ReadOnlySpan<char> text, BadgeTemplate badge)
+    private static RankResult? ParseResult(ReadOnlySpan<char> text, RankDefinition badge)
     {
         int slash = text.IndexOf('/');
         if (slash < 0 ||
@@ -327,7 +354,8 @@ public sealed class ResultRecognizer
         return new(badge.Rank, points, limit);
     }
 
-    private sealed record BadgeTemplate(string Rank, int Limit, Rgb24[] Pixels);
+    private record RankDefinition(string Rank, int Limit);
+    private sealed record BadgeTemplate(string Rank, int Limit, Rgb24[] Pixels) : RankDefinition(Rank, Limit);
 
     private readonly struct Patch : IDisposable
     {
