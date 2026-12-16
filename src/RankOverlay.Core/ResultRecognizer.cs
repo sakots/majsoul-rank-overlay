@@ -78,8 +78,11 @@ public sealed class ResultRecognizer
         if (!IsResultScreen(frame, geometry))
         {
             var aligned = AlignToTitle(frame, geometry);
-            if (aligned is null || !IsResultScreen(frame, aligned.Value))
-                return (default, geometry);
+            if (aligned is not { } candidate || !HasConfirm(frame, candidate))
+            {
+                aligned = AlignCenteredResult(frame, geometry);
+                if (aligned is null) return (default, geometry);
+            }
             geometry = aligned.Value;
         }
 
@@ -112,8 +115,25 @@ public sealed class ResultRecognizer
             return false;
 
         using var title = new Patch(frame, TitleRegion, geometry);
-        return TitleMismatches(title, 0, 0, 1, limit) <= limit &&
-            ColorError(frame, ConfirmRegion, geometry, confirmTemplate) <= ConfirmError;
+        return TitleMismatches(title, 0, 0, 1, limit) <= limit && HasConfirm(frame, geometry);
+    }
+
+    private bool HasConfirm(Image<Rgb24> frame, FrameGeometry geometry) =>
+        geometry.Reference.Contains(ConfirmRegion) &&
+        ColorError(frame, ConfirmRegion, geometry, confirmTemplate) <= ConfirmError;
+
+    private FrameGeometry? AlignCenteredResult(Image<Rgb24> frame, FrameGeometry geometry)
+    {
+        if (geometry.CenterAtWidthScale() is not { } panel) return null;
+
+        // The title scales with height, unlike the centered result panel.
+        var header = geometry.CenterAtHeightScale();
+        if (AlignToTitle(frame, header) is not { } alignedTitle) return null;
+
+        int horizontalOffset = header.Reference.X - alignedTitle.Reference.X;
+        panel = panel.OffsetBy(new Point(
+            (int)Math.Round(horizontalOffset * (double)panel.Reference.Width / header.Reference.Width), 0));
+        return HasConfirm(frame, panel) ? panel : null;
     }
 
     private FrameGeometry? AlignToTitle(Image<Rgb24> frame, FrameGeometry geometry)
@@ -165,7 +185,7 @@ public sealed class ResultRecognizer
         }
 
         var offset = new Point(search.X + best.X - TitleRegion.X, search.Y + best.Y - TitleRegion.Y);
-        return bestError <= limit && offset != Point.Empty ? geometry.OffsetBy(offset) : null;
+        return bestError <= limit ? geometry.OffsetBy(offset) : null;
     }
 
     private int TitleMismatches(Patch patch, int left, int top, int step, int limit)

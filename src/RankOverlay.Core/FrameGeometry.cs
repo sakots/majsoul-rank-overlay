@@ -36,6 +36,21 @@ public readonly struct FrameGeometry
     internal FrameGeometry OffsetBy(Point offset) =>
         new(FrameSize, Viewport, new(Reference.X - offset.X, Reference.Y - offset.Y, Reference.Width, Reference.Height));
 
+    internal FrameGeometry? CenterAtWidthScale()
+    {
+        // In taller windows the result panel scales with width and stays vertically centered.
+        int height = (int)Math.Round(Viewport.Height * (double)Reference.Width / Viewport.Width);
+        return height > Reference.Height + 2
+            ? new(FrameSize, Viewport, new(Reference.X, Reference.Y - (height - Reference.Height) / 2, Reference.Width, height))
+            : null;
+    }
+
+    internal FrameGeometry CenterAtHeightScale()
+    {
+        int width = (int)Math.Round(Viewport.Width * (double)Reference.Height / Viewport.Height);
+        return new(FrameSize, Viewport, new(Reference.X + (Reference.Width - width) / 2, Reference.Y, width, Reference.Height));
+    }
+
     public static FrameGeometry Detect(Image<Rgb24> frame)
     {
         int top = 0, bottom = frame.Height;

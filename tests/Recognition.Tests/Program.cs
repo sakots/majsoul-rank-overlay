@@ -14,6 +14,8 @@ await ExpectScreenshot("templates/result-screen", new("雀傑1", 732, 1200), [10
 await ExpectScreenshot("captures/3players/result-expert-2-310", new("雀傑2", 310, 1400), [100]);
 await ExpectScreenshot(fourResultCapture, new("雀傑1", 673, 1200), [50, 75, 100, 125, 150]);
 await ExpectScreenshot(threeResultCapture, new("雀傑2", 238, 1400), [50, 75, 100, 125, 150]);
+await ExpectScreenshot("captures/4players/result-adept-2-774", new("雀士2", 774, 800), [75, 100]);
+await ExpectScreenshot("captures/4players/result-adept-3-500", new("雀士3", 500, 1000), [75, 100]);
 
 var withoutOcr = new ResultRecognizer(Path.Combine(AppContext.BaseDirectory, "missing-tesseract"), templates);
 using var game = Load(friendlyCapture);
