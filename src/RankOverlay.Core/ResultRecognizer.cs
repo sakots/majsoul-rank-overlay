@@ -93,10 +93,13 @@ public sealed class ResultRecognizer
             return (new(true, null), geometry);
 
         var text = await ReadTextAsync(line, "7", cancellationToken).ConfigureAwait(false);
-        // A slash can be read as a digit in line mode. Retry the same image as a single word.
-        if (!string.IsNullOrWhiteSpace(text) && !text.Contains('/'))
+        var result = ParseResult(text.AsSpan().Trim(), badge);
+        if (result is null)
+        {
             text = await ReadTextAsync(line, "8", cancellationToken).ConfigureAwait(false);
-        return (new(true, ParseResult(text.AsSpan().Trim(), badge)), geometry);
+            result = ParseResult(text.AsSpan().Trim(), badge);
+        }
+        return (new(true, result), geometry);
     }
 
     private bool IsResultScreen(Image<Rgb24> frame, FrameGeometry geometry)

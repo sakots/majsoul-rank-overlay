@@ -29,6 +29,13 @@ using (var pointPatch = Load("points-544"))
     Expect("slash misread as a digit in line mode", new(true, new("雀傑1", 544, 1200)), await recognizer.ReadAsync(misreadSeparator));
 }
 
+using (var extraDigit = four.Clone())
+using (var pointPatch = Load("points-595"))
+{
+    Copy(pointPatch, pointPatch.Bounds, extraDigit, points.Location);
+    Expect("extra digit yields points above rank limit in line mode", new(true, new("雀傑1", 595, 1200)), await recognizer.ReadAsync(extraDigit));
+}
+
 // Compose four-digit lines using glyphs from the game rather than a system font.
 using (var fourDigits = four.Clone())
 {
