@@ -50,15 +50,15 @@ Observe(original, 17);
 Expect("四麻 雀傑1 673/1200");
 var four = Path.Combine(directory, "four-player", "overlay.txt");
 var three = Path.Combine(directory, "three-player", "points.txt");
-var separate = new MatchOutput(four, false);
+var separate = new MatchOutput(three, four, false);
 File.WriteAllText(path, "旧表示");
 separate.Observe(original, TimeSpan.FromSeconds(18));
 separate.Observe(original, TimeSpan.FromSeconds(19));
-separate.Configure(three, true);
+separate.Configure(three, four, true);
 separate.Observe(original, TimeSpan.FromSeconds(20));
 separate.Observe(original, TimeSpan.FromSeconds(21));
 if (File.Exists(three)) throw new Exception("An open four-player result leaked into three-player output");
-separate.Correct("三麻雀傑2 239/1400");
+separate.Correct("三麻雀傑2 239/1400", true);
 separate.Observe(unrecognized, TimeSpan.FromSeconds(22));
 separate.Observe(original, TimeSpan.FromSeconds(23));
 separate.Observe(original, TimeSpan.FromSeconds(24));
@@ -68,5 +68,42 @@ separate.Observe(promoted, TimeSpan.FromSeconds(26));
 separate.Observe(promoted, TimeSpan.FromSeconds(27));
 if (File.ReadAllText(four) != "四麻 雀傑1 673/1200" || File.ReadAllText(three) != "三麻 雀傑2 700/1400" || File.ReadAllText(path) != "旧表示")
     throw new Exception("Match outputs or the old shared file changed unexpectedly");
+
+var auto = new MatchOutput(three, four, null);
+void Auto(FrameReading? frame, int seconds, bool? mode = null) => auto.Observe(frame, TimeSpan.FromSeconds(seconds), mode);
+void ExpectModes(string fourText, string threeText)
+{
+    if (File.ReadAllText(four) != $"四麻 {fourText}" || File.ReadAllText(three) != $"三麻 {threeText}")
+        throw new Exception("Auto mode changed the wrong match output or failed to save a result.");
+}
+Auto(promoted, 30);
+Auto(promoted, 31);
+ExpectModes("雀傑1 673/1200", "雀傑2 700/1400");
+Auto(playing, 32, true);
+Auto(playing, 33);
+Auto(original, 34);
+Auto(original, 35);
+ExpectModes("雀傑1 673/1200", "雀傑1 673/1200");
+auto.Correct("雀傑1 674/1200", true);
+Auto(original, 36);
+ExpectModes("雀傑1 673/1200", "雀傑1 674/1200");
+Auto(playing, 37);
+Auto(promoted, 38);
+Auto(promoted, 39);
+ExpectModes("雀傑1 673/1200", "雀傑1 674/1200");
+Auto(playing, 40, false);
+Auto(unrecognized, 41);
+Auto(promoted, 42);
+Auto(promoted, 43);
+ExpectModes("雀傑2 700/1400", "雀傑1 674/1200");
+Auto(playing, 44, true);
+Auto(original, 75);
+Auto(original, 76);
+ExpectModes("雀傑2 700/1400", "雀傑1 674/1200");
+Auto(playing, 77, false);
+auto.ResetCapture(TimeSpan.FromSeconds(78));
+Auto(original, 79);
+Auto(original, 80);
+ExpectModes("雀傑2 700/1400", "雀傑1 674/1200");
 Console.WriteLine("Output regression cases passed");
 }

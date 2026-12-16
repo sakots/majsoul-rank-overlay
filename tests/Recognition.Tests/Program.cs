@@ -139,6 +139,28 @@ using (var moved = four.Clone())
     Expect("custom point region at 75% scale", new(true, new("雀傑1", 673, 1200)), await recognizer.ReadAsync(moved, custom));
 }
 
+var modeRecognizer = new MatchModeRecognizer(images);
+foreach (var (name, threePlayer) in new[] { ("3players-b", true), ("4players-b1", false), ("4players-b2", false), ("game", false) })
+{
+    using var baseline = Load(name);
+    ExpectMode(name, threePlayer, baseline);
+    foreach (int scale in new[] { 50, 75, 125 })
+    {
+        using var resized = baseline.Clone(context => ApplyScale(context, baseline.Size, scale));
+        ExpectMode($"{name} at {scale}%", threePlayer, resized);
+    }
+}
+
+ExpectMode("mode hidden on three-player result", null, three);
+ExpectMode("mode hidden on four-player result", null, four);
+
+void ExpectMode(string name, bool? expected, Image<Rgb24> frame)
+{
+    var actual = modeRecognizer.ReadThreePlayer(frame, FrameGeometry.Detect(frame));
+    if (actual != expected)
+        throw new InvalidOperationException($"{name}: expected mode {expected?.ToString() ?? "unknown"}, got {actual?.ToString() ?? "unknown"}");
+}
+
 Console.WriteLine("Recognition screenshot tests passed.");
 
 async Task ExpectScreenshot(string name, RankResult result, int[] scales)

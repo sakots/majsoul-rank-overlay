@@ -4,7 +4,7 @@ using PointRegion = SixLabors.ImageSharp.Rectangle;
 namespace RankOverlay.Windows;
 
 internal sealed record OverlaySettings(string ThreePlayerOutputPath, string FourPlayerOutputPath, string TesseractPath,
-    int X, int Y, int Width, int Height, bool ThreePlayer = false)
+    int X, int Y, int Width, int Height, bool ThreePlayer = false, bool AutoMatchMode = false)
 {
     internal const int FrameWidth = 2563;
     internal const int FrameHeight = 1486;
@@ -17,8 +17,10 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
     private static readonly string DefaultFourPlayerOutput = Path.Combine(SettingsDirectory, "rank-4.txt");
 
     internal PointRegion Region => new(X, Y, Width, Height);
-    internal string ActiveOutputPath => ThreePlayer ? ThreePlayerOutputPath : FourPlayerOutputPath;
-    internal string MatchLabel => ThreePlayer ? "三麻" : "四麻";
+    internal bool? ManualThreePlayer => AutoMatchMode ? null : ThreePlayer;
+    internal string OutputPath(bool threePlayer) => threePlayer ? ThreePlayerOutputPath : FourPlayerOutputPath;
+    internal string MatchLabel => AutoMatchMode ? "自動" : ModeLabel(ThreePlayer);
+    internal static string ModeLabel(bool threePlayer) => threePlayer ? "三麻" : "四麻";
 
     internal static OverlaySettings Default
     {
