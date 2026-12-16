@@ -13,8 +13,8 @@ public sealed class MatchModeRecognizer(string templateDirectory)
     private const int SampleWidth = Width + 2 * Tolerance;
     private const int SampleHeight = Height + 2 * Tolerance;
     private static readonly Rectangle Region = new(245 - Tolerance, 296 - Tolerance, SampleWidth, SampleHeight);
-    private readonly bool[] _three = Load(Path.Combine(templateDirectory, "mode-3.png"));
-    private readonly bool[] _four = Load(Path.Combine(templateDirectory, "mode-4.png"));
+    private readonly bool[] _three = Load(Path.Combine(templateDirectory, "match-mode", "three-player.png"));
+    private readonly bool[] _four = Load(Path.Combine(templateDirectory, "match-mode", "four-player.png"));
 
     public bool? ReadThreePlayer(Image<Rgb24> frame, FrameGeometry geometry)
     {

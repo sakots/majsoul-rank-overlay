@@ -2,7 +2,7 @@
 
 ## Context
 
-既存コードはない。`images/4players.png` と `images/3players.png` を参照に、別対局の `4players-2.png` と `3players-2.png` を検証に使った。更新後のポイントはそれぞれ `673/1200` と `238/1400` で、バッジは雀傑1と雀傑2だった。`game.png` は対局中の除外例。縮小・拡大した画像では読み取れた一方、四麻でポイント領域の上端が数ピクセルずれただけで `1732/1200` と誤読した。実際のウィンドウサイズ変更や昇段・降段の表示は未検証。
+`images/templates/result-screen.png` を終局画面の参照に、`images/captures/` にある `result-expert-1-673.png` と `result-expert-2-238.png` を検証に使った。更新後のポイントはそれぞれ `673/1200` と `238/1400` で、バッジは雀傑1と雀傑2だった。`images/captures/4players/in-play-friendly.png` は対局中の除外例。縮小・拡大した画像では読み取れた一方、四麻でポイント領域の上端が数ピクセルずれただけで `1732/1200` と誤読した。実際のウィンドウサイズ変更や昇段・降段の表示は未検証。
 
 ## Goals / Non-Goals
 

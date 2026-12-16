@@ -4,33 +4,37 @@ using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
 string images = Path.Combine(AppContext.BaseDirectory, "images");
-var recognizer = new ResultRecognizer(Environment.GetEnvironmentVariable("TESSERACT_PATH") ?? "tesseract", images);
+string templates = Path.Combine(images, "templates");
+var recognizer = new ResultRecognizer(Environment.GetEnvironmentVariable("TESSERACT_PATH") ?? "tesseract", templates);
+const string fourResultCapture = "captures/4players/result-expert-1-673";
+const string threeResultCapture = "captures/3players/result-expert-2-238";
+const string friendlyCapture = "captures/4players/in-play-friendly";
 
-await ExpectScreenshot("4players", new("雀傑1", 732, 1200), [100]);
-await ExpectScreenshot("3players", new("雀傑2", 310, 1400), [100]);
-await ExpectScreenshot("4players-2", new("雀傑1", 673, 1200), [50, 75, 100, 125, 150]);
-await ExpectScreenshot("3players-2", new("雀傑2", 238, 1400), [50, 75, 100, 125, 150]);
+await ExpectScreenshot("templates/result-screen", new("雀傑1", 732, 1200), [100]);
+await ExpectScreenshot("captures/3players/result-expert-2-310", new("雀傑2", 310, 1400), [100]);
+await ExpectScreenshot(fourResultCapture, new("雀傑1", 673, 1200), [50, 75, 100, 125, 150]);
+await ExpectScreenshot(threeResultCapture, new("雀傑2", 238, 1400), [50, 75, 100, 125, 150]);
 
-var withoutOcr = new ResultRecognizer(Path.Combine(AppContext.BaseDirectory, "missing-tesseract"), images);
-using var game = Load("game");
+var withoutOcr = new ResultRecognizer(Path.Combine(AppContext.BaseDirectory, "missing-tesseract"), templates);
+using var game = Load(friendlyCapture);
 Expect("active match", default, await withoutOcr.ReadAsync(game));
 
-using var four = Load("4players-2");
-using var three = Load("3players-2");
+using var four = Load(fourResultCapture);
+using var three = Load(threeResultCapture);
 Rectangle points = ResultRecognizer.DefaultPointRegion;
 var content = new Rectangle(0, 45, 2563, 1439);
 var fourResult = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var threeResult = new FrameReading(true, new RankResult("雀傑2", 238, 1400));
 
 using (var misreadSeparator = four.Clone())
-using (var pointPatch = Load("points-544"))
+using (var pointPatch = Load("fixtures/points-544-of-1200"))
 {
     Copy(pointPatch, pointPatch.Bounds, misreadSeparator, points.Location);
     Expect("slash misread as a digit in line mode", new(true, new("雀傑1", 544, 1200)), await recognizer.ReadAsync(misreadSeparator));
 }
 
 using (var extraDigit = four.Clone())
-using (var pointPatch = Load("points-595"))
+using (var pointPatch = Load("fixtures/points-595-of-1200"))
 {
     Copy(pointPatch, pointPatch.Bounds, extraDigit, points.Location);
     Expect("extra digit yields points above rank limit in line mode", new(true, new("雀傑1", 595, 1200)), await recognizer.ReadAsync(extraDigit));
@@ -139,8 +143,14 @@ using (var moved = four.Clone())
     Expect("custom point region at 75% scale", new(true, new("雀傑1", 673, 1200)), await recognizer.ReadAsync(moved, custom));
 }
 
-var modeRecognizer = new MatchModeRecognizer(images);
-foreach (var (name, threePlayer) in new[] { ("3players-b", true), ("4players-b1", false), ("4players-b2", false), ("game", false) })
+var modeRecognizer = new MatchModeRecognizer(templates);
+foreach (var (name, threePlayer) in new[]
+{
+    ("captures/3players/in-play", true),
+    ("captures/4players/in-play-east-1", false),
+    ("captures/4players/in-play-east-3", false),
+    (friendlyCapture, false)
+})
 {
     using var baseline = Load(name);
     ExpectMode(name, threePlayer, baseline);
@@ -161,11 +171,11 @@ void ExpectMode(string name, bool? expected, Image<Rgb24> frame)
         throw new InvalidOperationException($"{name}: expected mode {expected?.ToString() ?? "unknown"}, got {actual?.ToString() ?? "unknown"}");
 }
 
-using (var novice = Load("rank/shoshin-2"))
+using (var novice = Load("captures/4players/result-novice-2-promotion"))
 {
     var noviceTwo = new FrameReading(true, new RankResult("初心2", 0, 80));
     Expect("novice promotion with zero points", noviceTwo, await recognizer.ReadAsync(novice));
-    using var noviceOnePoints = Load("novice-one-points");
+    using var noviceOnePoints = Load("fixtures/points-9-of-20");
     var (_, noviceGeometry) = await recognizer.ReadWithGeometryAsync(novice, FrameGeometry.Detect(novice));
     using var noviceOne = novice.Clone();
     Fill(noviceOne, Rectangle.Ceiling(noviceGeometry.ToFrame(new Rectangle(1666, 869, 15, 15))), default);
@@ -175,15 +185,15 @@ using (var novice = Load("rank/shoshin-2"))
     Expect("novice badge without lit stars", new(true, null), await recognizer.ReadAsync(noviceOne));
 }
 
-using (var pointLines = Load("rank-point-test-lines"))
+using (var pointLines = Load("fixtures/rank-point-lines"))
 {
     var cases = new (string Asset, string Rank, int Stars, int Points, int Limit)[]
     {
-        ("shoshin", "初心", 3, 95, 200),
-        ("janshi", "雀士", 1, 350, 600), ("janshi", "雀士", 2, 607, 800), ("janshi", "雀士", 3, 760, 1000),
-        ("janketshu", "雀傑", 3, 1570, 2000),
-        ("jangou", "雀豪", 1, 1800, 2800), ("jangou", "雀豪", 2, 2180, 3200), ("jangou", "雀豪", 3, 2750, 3600),
-        ("jansei", "雀聖", 1, 2880, 4000), ("jansei", "雀聖", 2, 5080, 6000), ("jansei", "雀聖", 3, 7020, 9000)
+        ("novice", "初心", 3, 95, 200),
+        ("adept", "雀士", 1, 350, 600), ("adept", "雀士", 2, 607, 800), ("adept", "雀士", 3, 760, 1000),
+        ("expert", "雀傑", 3, 1570, 2000),
+        ("master", "雀豪", 1, 1800, 2800), ("master", "雀豪", 2, 2180, 3200), ("master", "雀豪", 3, 2750, 3600),
+        ("saint", "雀聖", 1, 2880, 4000), ("saint", "雀聖", 2, 5080, 6000), ("saint", "雀聖", 3, 7020, 9000)
     };
     for (int i = 0; i < cases.Length; i++)
     {
@@ -191,7 +201,7 @@ using (var pointLines = Load("rank-point-test-lines"))
         using var fixture = (stars == 1 ? four : three).Clone();
         var emblemRegion = new Rectangle(1671, 588, 323, 320);
         Fill(fixture, emblemRegion, default);
-        using var emblem = Image.Load<Rgba32>(Path.Combine(images, "rank", asset + ".png"));
+        using var emblem = Image.Load<Rgba32>(Path.Combine(templates, "rank", asset + ".png"));
         emblem.Mutate(context => context.Resize(emblemRegion.Size));
         fixture.Mutate(context => context.DrawImage(emblem, emblemRegion.Location, 1f));
         if (stars >= 2)

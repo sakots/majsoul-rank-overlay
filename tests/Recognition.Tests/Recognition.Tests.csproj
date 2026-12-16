@@ -7,8 +7,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RankOverlay.Core/RankOverlay.Core.csproj" />
-    <None Include="../../images/*.png" Link="images/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../images/rank/shoshin-2.png;../../images/rank/shoshin.png;../../images/rank/janshi.png;../../images/rank/janketshu.png;../../images/rank/jangou.png;../../images/rank/jansei.png"
-      Link="images/rank/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../images/templates/**/*.png" Link="images/templates/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../images/fixtures/*.png" Link="images/fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../images/captures/3players/in-play.png;../../images/captures/3players/result-expert-2-238.png;../../images/captures/3players/result-expert-2-310.png"
+      Link="images/captures/3players/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../images/captures/4players/in-play-east-1.png;../../images/captures/4players/in-play-east-3.png;../../images/captures/4players/in-play-friendly.png;../../images/captures/4players/result-expert-1-673.png;../../images/captures/4players/result-novice-2-promotion.png"
+      Link="images/captures/4players/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
