@@ -1,5 +1,10 @@
 # majsoul-rank-overlay 雀魂段位メーター
 
+![Last commit](https://img.shields.io/github/last-commit/sakots/majsoul-rank-overlay)
+![version](https://img.shields.io/github/v/release/sakots/majsoul-rank-overlay)
+![Downloads](https://img.shields.io/github/downloads/sakots/majsoul-rank-overlay/total)
+![License](https://img.shields.io/github/license/sakots/majsoul-rank-overlay)
+
 雀魂の段位ポイントをOBSに反映するツールです。
 
 ![操作画面（旧バージョン）](images/docs/settings.png)
