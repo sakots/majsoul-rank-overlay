@@ -51,7 +51,10 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
         if (reading is { IsResultScreen: true })
         {
             _resultOpen = true;
-            if (!_awaitingNextMatch && ActiveThreePlayer is { } mode)
+            if (_awaitingNextMatch) return;
+            if (_manualThreePlayer is null)
+                _detectedThreePlayer ??= detectedThreePlayer;
+            if (ActiveThreePlayer is { } mode)
                 Writer(mode).Observe(reading, timestamp);
         }
         else
