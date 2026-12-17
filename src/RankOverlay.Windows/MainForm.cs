@@ -151,10 +151,13 @@ internal sealed class MainForm : Form
         };
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, AutoScroll = true
+            Dock = DockStyle.Top, Padding = new Padding(12), ColumnCount = 1,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        dialog.Controls.Add(layout);
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        scroll.Controls.Add(layout);
+        dialog.Controls.Add(scroll);
         layout.Controls.Add(PathRow("三麻の出力先", _threePlayerOutput, ButtonFor("参照…", () => BrowseOutput(_threePlayerOutput))));
         layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))));
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
@@ -163,7 +166,11 @@ internal sealed class MainForm : Form
             layout.Controls.Add(Row(_checkUpdates, _installUpdate, _updateCheckStatus));
         layout.Controls.Add(_optionsStatus);
         var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.Cancel };
-        layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveOptionsAsync()), close));
+        var footer = Row(ButtonFor("設定を保存", async () => await SaveOptionsAsync()), close);
+        footer.Dock = DockStyle.Bottom;
+        footer.Padding = new Padding(12, 4, 12, 8);
+        footer.WrapContents = false;
+        dialog.Controls.Add(footer);
         dialog.CancelButton = close;
         return dialog;
     }
