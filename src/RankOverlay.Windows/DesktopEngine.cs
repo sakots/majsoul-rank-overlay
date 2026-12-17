@@ -46,6 +46,26 @@ internal sealed class DesktopEngine(OverlaySettings settings)
         return settings;
     }
 
+    internal (OverlaySettings Settings, string Status) SelectMatch(bool? threePlayer)
+    {
+        var saved = SaveSettings(_settings with
+        {
+            AutoMatchMode = threePlayer is null,
+            ThreePlayer = threePlayer ?? _settings.ThreePlayer
+        });
+        var status = $"対局種別を「{saved.MatchLabel}」に切り替えました。";
+        try
+        {
+            if (_capture is { IsClosed: false } && _writer.TryPublishReadyResult())
+                status += " 結果を保存しました。";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            status += $" 出力先に保存できません: {error.Message}";
+        }
+        return (saved, status);
+    }
+
     internal void Correct(string text, bool threePlayer) => _writer.Correct(text, threePlayer);
 
     internal void SaveCapture(string path)

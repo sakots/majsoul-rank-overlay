@@ -257,9 +257,9 @@ internal sealed class MainForm : Form
         if (threePlayer == _saved.ManualThreePlayer || _exiting) return;
         await CommandAsync("対局種別を切り替えられません", async () =>
         {
-            var settings = _saved with { AutoMatchMode = threePlayer is null, ThreePlayer = threePlayer ?? _saved.ThreePlayer };
-            _saved = await Task.Run(() => _engine.SaveSettings(settings));
-            _settingsStatus.Text = $"対局種別を「{_saved.MatchLabel}」に切り替えました。";
+            var (saved, status) = await Task.Run(() => _engine.SelectMatch(threePlayer));
+            _saved = saved;
+            _settingsStatus.Text = status;
         });
         if (!_exiting) ShowSavedMatch();
     }

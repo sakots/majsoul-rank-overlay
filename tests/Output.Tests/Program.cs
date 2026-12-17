@@ -8,7 +8,7 @@ finally { folder.Delete(recursive: true); }
 static void Run(string directory)
 {
 var path = Path.Combine(directory, "rank.txt");
-var writer = new OverlayWriter(path, false);
+var writer = new MatchOutput(Path.Combine(directory, "unused-three.txt"), path, false);
 var original = new FrameReading(true, new RankResult("雀傑1", 673, 1200));
 var promoted = new FrameReading(true, new RankResult("雀傑2", 700, 1400));
 var unrecognized = new FrameReading(true, null);
@@ -32,7 +32,7 @@ File.SetLastWriteTimeUtc(path, marker);
 Observe(original, 5);
 Observe(original, 6);
 if (File.GetLastWriteTimeUtc(path) != marker) throw new Exception("Duplicate was saved again");
-writer.Correct("雀傑1 674/1200");
+writer.Correct("雀傑1 674/1200", false);
 Observe(null, 7);
 Observe(unrecognized, 8);
 Observe(original, 9);
@@ -109,5 +109,48 @@ Auto(playing, 81, true);
 Auto(original, 113, true);
 Auto(original, 114, true);
 ExpectModes("雀傑2 700/1400", "雀傑1 673/1200");
+auto.Configure(three, four, false);
+auto.TryPublishReadyResult();
+Auto(original, 115);
+Auto(original, 116);
+ExpectModes("雀傑2 700/1400", "雀傑1 673/1200");
+
+foreach (bool threePlayer in new[] { true, false })
+{
+    var fallbackThree = Path.Combine(directory, $"recovery-{threePlayer}-3.txt");
+    var fallbackFour = Path.Combine(directory, $"recovery-{threePlayer}-4.txt");
+    var unresolved = new MatchOutput(fallbackThree, fallbackFour, null);
+    unresolved.Observe(original, TimeSpan.FromSeconds(1));
+    unresolved.Observe(original, TimeSpan.FromSeconds(2));
+    if (File.Exists(fallbackThree) || File.Exists(fallbackFour))
+        throw new Exception("An unresolved match was saved before picking its mode.");
+
+    unresolved.Configure(fallbackThree, fallbackFour, threePlayer);
+    unresolved.TryPublishReadyResult();
+    var target = threePlayer ? fallbackThree : fallbackFour;
+    var other = threePlayer ? fallbackFour : fallbackThree;
+    if (File.ReadAllText(target) != (threePlayer ? "三麻 雀傑1 673/1200" : "四麻 雀傑1 673/1200") || File.Exists(other))
+        throw new Exception("Selecting the mode did not immediately save only that mode's result.");
+
+    unresolved.Configure(fallbackThree, fallbackFour, !threePlayer);
+    unresolved.TryPublishReadyResult();
+    unresolved.Observe(original, TimeSpan.FromSeconds(3));
+    unresolved.Observe(original, TimeSpan.FromSeconds(4));
+    if (File.Exists(other)) throw new Exception("A published result leaked into the other mode after another switch.");
+}
+
+var delayedPath = Path.Combine(directory, "delayed.txt");
+var delayed = new MatchOutput(delayedPath, four, null);
+delayed.Observe(original, TimeSpan.FromSeconds(1));
+delayed.Observe(original, TimeSpan.FromSeconds(2));
+delayed.Observe(null, TimeSpan.FromSeconds(3));
+delayed.Configure(delayedPath, four, true);
+delayed.TryPublishReadyResult();
+delayed.Observe(promoted, TimeSpan.FromSeconds(4));
+if (File.Exists(delayedPath)) throw new Exception("A lost or unstable reading was saved after selecting a mode.");
+delayed.Observe(promoted, TimeSpan.FromSeconds(5));
+if (File.ReadAllText(delayedPath) != "三麻 雀傑2 700/1400")
+    throw new Exception("Selecting the mode did not allow the next stable reading to be saved.");
+
 Console.WriteLine("Output regression cases passed");
 }
