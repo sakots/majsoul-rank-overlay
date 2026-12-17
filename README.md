@@ -5,7 +5,7 @@
 ![Downloads](https://img.shields.io/github/downloads/sakots/majsoul-rank-overlay/total)
 ![License](https://img.shields.io/github/license/sakots/majsoul-rank-overlay)
 
-雀魂の段位ポイントをOBSに反映するツールです。
+雀魂の段位ポイントをOBSに反映するツールです。Codex使用。
 
 ![操作画面（旧バージョン）](images/docs/settings.png)
 
