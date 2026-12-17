@@ -147,7 +147,7 @@ internal sealed class MainForm : Form
         {
             Text = "雀魂段位メーター — 設定", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi,
             StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
-            ClientSize = new Size(680, 265), MinimumSize = new Size(540, 260), MinimizeBox = false
+            ClientSize = new Size(800, 380), MinimumSize = new Size(540, 260), MinimizeBox = false
         };
         var layout = new TableLayoutPanel
         {
