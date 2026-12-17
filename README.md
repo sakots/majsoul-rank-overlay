@@ -54,7 +54,7 @@ dotnet run --project src/RankOverlay.Windows
 3. プロパティで「ファイルから読み取り」にチェックを入れ、「参照」から対応するファイルを選んで「OK」を押します。
 
    | 表示する種別 | 既定のファイル |
-   |---|---|
+   | --- | --- |
    | 三麻 | `%LOCALAPPDATA%\MajsoulRankOverlay\rank-3.txt` |
    | 四麻 | `%LOCALAPPDATA%\MajsoulRankOverlay\rank-4.txt` |
 
