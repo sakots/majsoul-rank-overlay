@@ -12,7 +12,10 @@ internal static class InstalledUpdates
     private const string Channel = "win-x64";
     private const string Repository = "https://github.com/sakots/majsoul-rank-overlay";
 
-    internal readonly record struct CheckResult(PendingUpdate? Pending, bool Failed = false);
+    private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(30);
+
+    internal enum CheckFailure { None, NetworkTimeout, Other }
+    internal readonly record struct CheckResult(PendingUpdate? Pending, CheckFailure Failure = CheckFailure.None);
 
     internal static bool CanCheck => GetInstalledLocator() is not null;
 
@@ -23,25 +26,30 @@ internal static class InstalledUpdates
         return locator.CurrentlyInstalledVersion is not null && !locator.IsPortable && IsAppId(locator.AppId) ? locator : null;
     }
 
-    internal static async Task<CheckResult> CheckAsync(CancellationToken cancellationToken)
+    internal static async Task<CheckResult> CheckAsync(IProgress<int> downloadProgress, CancellationToken cancellationToken)
     {
+        using var checkDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             if (cancellationToken.IsCancellationRequested || GetInstalledLocator() is not { } locator) return default;
 
-            var manager = new UpdateManager(new GithubSource(Repository, accessToken: null, prerelease: false),
+            var downloader = new UpdateDownloader(checkDeadline.Token, NetworkTimeout);
+            var manager = new UpdateManager(new GithubSource(Repository, accessToken: null, prerelease: false, downloader),
                 new UpdateOptions { ExplicitChannel = Channel }, locator);
 
             // Prefer a prepared update: a failed superseding download can remove it from Velopack's cache.
             if (manager.UpdatePendingRestart is { } cached && IsStableAppPackage(cached))
                 return new(new PendingUpdate(manager, cached));
 
+            checkDeadline.CancelAfter(NetworkTimeout);
             var update = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
+            checkDeadline.CancelAfter(Timeout.InfiniteTimeSpan);
             if (update is null || cancellationToken.IsCancellationRequested) return default;
             if (!IsStableAppPackage(update.TargetFullRelease))
                 throw new InvalidDataException("The update feed did not provide the expected stable package.");
 
-            await manager.DownloadUpdatesAsync(update, cancelToken: cancellationToken).ConfigureAwait(false);
+            downloadProgress.Report(0);
+            await manager.DownloadUpdatesAsync(update, downloadProgress.Report, cancellationToken).ConfigureAwait(false);
             if (manager.UpdatePendingRestart is not { } prepared || !IsStableAppPackage(prepared))
                 throw new InvalidDataException("The downloaded package was not staged for installation.");
             return new(new PendingUpdate(manager, prepared));
@@ -50,7 +58,10 @@ internal static class InstalledUpdates
         catch (Exception error)
         {
             LogFailure("Could not prepare an update.", error);
-            return new(null, Failed: true);
+            var failure = error is TimeoutException || (error is OperationCanceledException && checkDeadline.IsCancellationRequested)
+                ? CheckFailure.NetworkTimeout
+                : CheckFailure.Other;
+            return new(null, failure);
         }
     }
 

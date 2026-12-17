@@ -411,8 +411,14 @@ internal sealed class MainForm : Form
         SetUpdateStatus("更新を確認しています…");
 
         var token = _shutdown.Token;
-        _updateCheck = Task.Run(() => InstalledUpdates.CheckAsync(token));
-        var result = await _updateCheck;
+        Task<InstalledUpdates.CheckResult>? check = null;
+        var progress = new Progress<int>(percent =>
+        {
+            if (!_exiting && check is { IsCompleted: false })
+                SetUpdateStatus(percent > 0 ? $"更新をダウンロードしています… {percent}%" : "更新をダウンロードしています…");
+        });
+        _updateCheck = check = Task.Run(() => InstalledUpdates.CheckAsync(progress, token));
+        var result = await check;
         if (_exiting || IsDisposed) return;
 
         if (result.Pending is { } pending)
@@ -422,7 +428,12 @@ internal sealed class MainForm : Form
         }
         else
         {
-            SetUpdateStatus(result.Failed ? "更新を確認できませんでした。もう一度お試しください。" : "最新版です。");
+            SetUpdateStatus(result.Failure switch
+            {
+                InstalledUpdates.CheckFailure.NetworkTimeout => "更新の通信がタイムアウトしました。「更新を確認」で再試行できます。",
+                InstalledUpdates.CheckFailure.Other => "更新を確認できませんでした。もう一度お試しください。",
+                _ => "最新版です。"
+            });
             button.Enabled = true;
         }
     }
