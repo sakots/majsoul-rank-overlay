@@ -105,5 +105,9 @@ auto.ResetCapture(TimeSpan.FromSeconds(78));
 Auto(original, 79);
 Auto(original, 80);
 ExpectModes("雀傑2 700/1400", "雀傑1 674/1200");
+Auto(playing, 81, true);
+Auto(original, 113, true);
+Auto(original, 114, true);
+ExpectModes("雀傑2 700/1400", "雀傑1 673/1200");
 Console.WriteLine("Output regression cases passed");
 }

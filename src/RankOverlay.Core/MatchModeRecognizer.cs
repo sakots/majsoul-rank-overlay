@@ -17,18 +17,22 @@ public sealed class MatchModeRecognizer(string templateDirectory)
     private readonly bool[] _three = Load(Path.Combine(templateDirectory, "match-mode", "three-player.png"));
     private readonly bool[] _four = Load(Path.Combine(templateDirectory, "match-mode", "four-player.png"));
 
-    public bool? ReadThreePlayer(Image<Rgb24> frame, FrameGeometry geometry)
+    public bool? ReadThreePlayer(Image<Rgb24> frame, FrameGeometry geometry, bool resultScreen = false)
     {
         if (!geometry.Reference.Contains(Region)) return null;
         var patch = geometry.ToFrame(Region);
         var dx = patch.Width / SampleWidth;
         var dy = patch.Height / SampleHeight;
         Span<bool> samples = stackalloc bool[SampleWidth * SampleHeight];
+        // The game darkens the table UI to roughly 30% brightness on the result screen.
+        int red = resultScreen ? 44 : 145;
+        int redGreen = resultScreen ? 4 : 14;
+        int greenBlue = resultScreen ? 8 : 25;
         for (int y = 0; y < SampleHeight; y++)
         {
             var row = frame.DangerousGetPixelRowMemory((int)(patch.Y + (y + 0.5f) * dy)).Span;
             for (int x = 0; x < SampleWidth; x++)
-                samples[y * SampleWidth + x] = IsGold(row[(int)(patch.X + (x + 0.5f) * dx)]);
+                samples[y * SampleWidth + x] = IsGold(row[(int)(patch.X + (x + 0.5f) * dx)], red, redGreen, greenBlue);
         }
 
         double three = BestDistance(samples, _three);
@@ -78,5 +82,6 @@ public sealed class MatchModeRecognizer(string templateDirectory)
         return mask;
     }
 
-    private static bool IsGold(Rgb24 pixel) => pixel.R >= 145 && pixel.R - pixel.G >= 14 && pixel.G - pixel.B >= 25;
+    private static bool IsGold(Rgb24 pixel, int red = 145, int redGreen = 14, int greenBlue = 25) =>
+        pixel.R >= red && pixel.R - pixel.G >= redGreen && pixel.G - pixel.B >= greenBlue;
 }

@@ -150,6 +150,7 @@ foreach (var (name, threePlayer) in new[]
 {
     ("captures/3players/in-play/east-1", true),
     ("captures/3players/in-play/east-1a", true),
+    ("captures/3players/in-play/east-1b", true),
     ("captures/4players/in-play/east-1", false),
     ("captures/4players/in-play/east-3", false),
     (friendlyCapture, false)
@@ -164,12 +165,17 @@ foreach (var (name, threePlayer) in new[]
     }
 }
 
-ExpectMode("mode hidden on three-player result", null, three);
-ExpectMode("mode hidden on four-player result", null, four);
-
-void ExpectMode(string name, bool? expected, Image<Rgb24> frame)
+ExpectMode("mode hidden on three-player result", null, three, resultScreen: true);
+ExpectMode("mode hidden on four-player result", null, four, resultScreen: true);
+using (var dimmedResult = Load("captures/3players/result-adept-2-327"))
 {
-    var actual = modeRecognizer.ReadThreePlayer(frame, FrameGeometry.Detect(frame));
+    ExpectMode("visible three-player label on result", true, dimmedResult, resultScreen: true);
+    Expect("visible-label result rank and points", new(true, new("雀士2", 327, 800)), await recognizer.ReadAsync(dimmedResult));
+}
+
+void ExpectMode(string name, bool? expected, Image<Rgb24> frame, bool resultScreen = false)
+{
+    var actual = modeRecognizer.ReadThreePlayer(frame, FrameGeometry.Detect(frame), resultScreen);
     if (actual != expected)
         throw new InvalidOperationException($"{name}: expected mode {expected?.ToString() ?? "unknown"}, got {actual?.ToString() ?? "unknown"}");
 }

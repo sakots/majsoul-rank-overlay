@@ -71,15 +71,16 @@ internal sealed class DesktopEngine(OverlaySettings settings)
                 return new(true, null, "新しい映像を待っています。映像が戻らない場合は対象ウィンドウを確認してください。");
             }
 
-            var geometry = FrameGeometry.Detect(frame);
+            var captureGeometry = FrameGeometry.Detect(frame);
+            var geometry = captureGeometry;
             FrameReading reading;
             bool? detectedThreePlayer = null;
             try
             {
                 _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Templates);
                 (reading, geometry) = await _recognizer.ReadWithGeometryAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
-                if (_settings.AutoMatchMode && !reading.IsResultScreen)
-                    detectedThreePlayer = (_modeRecognizer ??= new MatchModeRecognizer(Templates)).ReadThreePlayer(frame, geometry);
+                if (_settings.AutoMatchMode)
+                    detectedThreePlayer = (_modeRecognizer ??= new MatchModeRecognizer(Templates)).ReadThreePlayer(frame, captureGeometry, reading.IsResultScreen);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
