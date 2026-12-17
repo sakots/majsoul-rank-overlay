@@ -173,11 +173,44 @@ using (var dimmedResult = Load("captures/3players/result-adept-2-327"))
     Expect("visible-label result rank and points", new(true, new("雀士2", 327, 800)), await recognizer.ReadAsync(dimmedResult));
 }
 
-void ExpectMode(string name, bool? expected, Image<Rgb24> frame, bool resultScreen = false)
+await ExpectFourPlayerUpdate();
+
+async Task ExpectFourPlayerUpdate()
+{
+    using var inPlay = Load("captures/4players/in-play/east-1a-ok");
+    using var resultScreen = Load("captures/4players/result-expert-1-503");
+    var inPlayMode = ExpectMode("four-player match before result", false, inPlay);
+    var resultMode = ExpectMode("four-player label during result animation", false, resultScreen, resultScreen: true);
+    var playing = await withoutOcr.ReadAsync(inPlay);
+    Expect("in-play frame isn't a result", default, playing);
+    var result = await recognizer.ReadAsync(resultScreen);
+    Expect("updated four-player points, not the delta", new(true, new("雀傑1", 503, 1200)), result);
+
+    var directory = Directory.CreateTempSubdirectory();
+    try
+    {
+        string threePath = Path.Combine(directory.FullName, "rank-3.txt");
+        string fourPath = Path.Combine(directory.FullName, "rank-4.txt");
+        const string previousThree = "三麻 雀士2 327/800";
+        File.WriteAllText(threePath, previousThree);
+        File.WriteAllText(fourPath, "四麻 雀傑1 511/1200");
+        var output = new MatchOutput(threePath, fourPath, null);
+        output.Observe(playing, TimeSpan.Zero, inPlayMode);
+        output.Observe(result, TimeSpan.FromSeconds(1), resultMode);
+        output.Observe(result, TimeSpan.FromSeconds(2), resultMode);
+
+        if (File.ReadAllText(fourPath) != "四麻 雀傑1 503/1200" || File.ReadAllText(threePath) != previousThree)
+            throw new InvalidOperationException("The four-player result should update only rank-4.txt.");
+    }
+    finally { directory.Delete(recursive: true); }
+}
+
+bool? ExpectMode(string name, bool? expected, Image<Rgb24> frame, bool resultScreen = false)
 {
     var actual = modeRecognizer.ReadThreePlayer(frame, FrameGeometry.Detect(frame), resultScreen);
     if (actual != expected)
         throw new InvalidOperationException($"{name}: expected mode {expected?.ToString() ?? "unknown"}, got {actual?.ToString() ?? "unknown"}");
+    return actual;
 }
 
 using (var novice = Load("captures/4players/result-novice-2-promotion"))
