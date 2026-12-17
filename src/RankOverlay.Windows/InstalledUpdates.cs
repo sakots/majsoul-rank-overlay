@@ -70,18 +70,20 @@ internal static class InstalledUpdates
     {
         internal SemanticVersion Version => package.Version;
 
-        internal void ScheduleOnExit()
+        internal bool TryScheduleOnExit(bool restart)
         {
             try
             {
                 // Velopack can forcibly stop other instances under the install root when applying.
                 // Leave the package staged if another installed instance is still running.
-                if (Environment.ProcessPath is not { } executable || AnotherInstanceIsRunning(executable)) return;
-                manager.WaitExitThenApplyUpdates(package, silent: true, restart: false);
+                if (Environment.ProcessPath is not { } executable || AnotherInstanceIsRunning(executable)) return false;
+                manager.WaitExitThenApplyUpdates(package, silent: !restart, restart: restart);
+                return true;
             }
             catch (Exception error)
             {
                 LogFailure("Could not schedule the update on exit.", error);
+                return false;
             }
         }
 

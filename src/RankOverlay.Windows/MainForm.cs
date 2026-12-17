@@ -17,6 +17,7 @@ internal sealed class MainForm : Form
     private readonly Form _optionsDialog;
     private readonly Label _optionsStatus = Caption("");
     private readonly Button? _checkUpdates;
+    private readonly Button? _installUpdate;
     private readonly Label? _updateCheckStatus;
     private Task<InstalledUpdates.CheckResult>? _updateCheck;
     private readonly RadioButton _autoMode = new() { Text = "自動", AutoSize = true };
@@ -71,6 +72,8 @@ internal sealed class MainForm : Form
         if (canCheckUpdates)
         {
             _checkUpdates = ButtonFor("更新を確認", async () => await PrepareUpdateAsync());
+            _installUpdate = ButtonFor("今すぐ更新", async () => await ExitAsync(restartForUpdate: true));
+            _installUpdate.Enabled = false;
             _updateCheckStatus = Caption("");
             Shown += async (_, _) => await PrepareUpdateAsync();
         }
@@ -156,8 +159,8 @@ internal sealed class MainForm : Form
         layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))));
         layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
             ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())));
-        if (_checkUpdates is not null && _updateCheckStatus is not null)
-            layout.Controls.Add(Row(_checkUpdates, _updateCheckStatus));
+        if (_checkUpdates is not null && _installUpdate is not null && _updateCheckStatus is not null)
+            layout.Controls.Add(Row(_checkUpdates, _installUpdate, _updateCheckStatus));
         layout.Controls.Add(_optionsStatus);
         var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.Cancel };
         layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveOptionsAsync()), close));
@@ -396,7 +399,7 @@ internal sealed class MainForm : Form
 
     private async Task PrepareUpdateAsync()
     {
-        if (_exiting || _checkUpdates is not { Enabled: true } button) return;
+        if (_exiting || _checkUpdates is not { Enabled: true } button || _installUpdate is not { } installButton) return;
         button.Enabled = false;
         SetUpdateStatus("更新を確認しています…");
 
@@ -406,7 +409,10 @@ internal sealed class MainForm : Form
         if (_exiting || IsDisposed) return;
 
         if (result.Pending is { } pending)
-            SetUpdateStatus($"更新 v{pending.Version} は終了後に適用します。");
+        {
+            SetUpdateStatus($"更新 v{pending.Version} の準備ができました。");
+            installButton.Enabled = true;
+        }
         else
         {
             SetUpdateStatus(result.Failed ? "更新を確認できませんでした。もう一度お試しください。" : "最新版です。");
@@ -421,9 +427,33 @@ internal sealed class MainForm : Form
         if (_updateCheckStatus is not null) _updateCheckStatus.Text = status;
     }
 
-    private async Task ExitAsync()
+    private InstalledUpdates.PendingUpdate? PreparedUpdate =>
+        _updateCheck is { IsCompletedSuccessfully: true } check ? check.Result.Pending : null;
+
+    private async Task ExitAsync(bool restartForUpdate = false)
     {
         if (_exiting) return;
+        if (restartForUpdate)
+        {
+            if (PreparedUpdate is not { } pending) return;
+            var confirmed = MessageBox.Show(_optionsDialog,
+                $"v{pending.Version} に更新します。アプリを終了し、インストール後に再起動します。未保存の変更は失われます。",
+                "今すぐ更新", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (confirmed != DialogResult.OK || _exiting) return;
+            if (_commandRunning)
+            {
+                SetUpdateStatus("設定などの操作が完了してから、更新を開始してください。");
+                return;
+            }
+
+            // Start the updater before shutting down so that a scheduling failure leaves the app running.
+            if (!pending.TryScheduleOnExit(restart: true))
+            {
+                SetUpdateStatus("更新を開始できませんでした。別の雀魂段位メーターが起動していないか確認し、再試行してください。");
+                return;
+            }
+        }
+
         _exiting = true;
         if (_optionsDialog.Visible) _optionsDialog.Close();
         _tray.Visible = false;
@@ -435,8 +465,8 @@ internal sealed class MainForm : Form
         {
             _worker.Release();
             // Never wait for a network request or an in-progress download at exit.
-            if (_updateCheck is { IsCompletedSuccessfully: true } check)
-                check.Result.Pending?.ScheduleOnExit();
+            if (!restartForUpdate)
+                PreparedUpdate?.TryScheduleOnExit(restart: false);
             _canClose = true;
             Close();
         }
