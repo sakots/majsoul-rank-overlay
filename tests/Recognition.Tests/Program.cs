@@ -174,6 +174,39 @@ using (var dimmedResult = Load("captures/3players/result-adept-2-327"))
 }
 
 await ExpectFourPlayerUpdate();
+await ExpectThreePlayerUpdateThroughAnimation();
+
+async Task ExpectThreePlayerUpdateThroughAnimation()
+{
+    using var inPlay = Load("captures/3players/in-play/east-1b");
+    using var resultScreen = Load("captures/3players/result-expert-2-286");
+    var inPlayMode = ExpectMode("three-player match before result", true, inPlay);
+    var resultMode = ExpectMode("three-player label hidden by the result animation", null, resultScreen, resultScreen: true);
+    var playing = await withoutOcr.ReadAsync(inPlay);
+    Expect("in-play frame isn't a result", default, playing);
+    var result = await recognizer.ReadAsync(resultScreen);
+    Expect("updated three-player points, not the delta", new(true, new("雀傑2", 286, 1400)), result);
+
+    var directory = Directory.CreateTempSubdirectory();
+    try
+    {
+        string threePath = Path.Combine(directory.FullName, "rank-3.txt");
+        string fourPath = Path.Combine(directory.FullName, "rank-4.txt");
+        const string previousFour = "四麻 雀傑1 503/1200";
+        File.WriteAllText(fourPath, previousFour);
+        var output = new MatchOutput(threePath, fourPath, null);
+        output.Observe(playing, TimeSpan.Zero, inPlayMode);
+        output.Observe(result, TimeSpan.FromSeconds(40), resultMode);
+        output.Observe(playing, TimeSpan.FromSeconds(41));
+        output.Observe(result, TimeSpan.FromSeconds(42), resultMode);
+        if (File.Exists(threePath))
+            throw new InvalidOperationException("A missed result frame must restart point confirmation.");
+        output.Observe(result, TimeSpan.FromSeconds(43), resultMode);
+        if (File.ReadAllText(threePath) != "三麻 雀傑2 286/1400" || File.ReadAllText(fourPath) != previousFour)
+            throw new InvalidOperationException("The three-player result should update only rank-3.txt despite the hidden label.");
+    }
+    finally { directory.Delete(recursive: true); }
+}
 
 async Task ExpectFourPlayerUpdate()
 {
