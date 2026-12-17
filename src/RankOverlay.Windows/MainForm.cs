@@ -14,6 +14,8 @@ internal sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _sampling = new() { Interval = 900 };
     private readonly ContextMenuStrip _trayMenu = new();
     private readonly ToolStripMenuItem _updateStatus = new() { Enabled = false, Available = false };
+    private readonly Form _optionsDialog;
+    private readonly Label _optionsStatus = Caption("");
     private readonly Button? _checkUpdates;
     private readonly Label? _updateCheckStatus;
     private Task<InstalledUpdates.CheckResult>? _updateCheck;
@@ -42,7 +44,7 @@ internal sealed class MainForm : Form
 
     internal MainForm(bool updatesInitialized)
     {
-        Text = "雀魂段位メーター — 設定";
+        Text = "雀魂段位メーター";
         Icon = _appIcon;
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
@@ -57,13 +59,14 @@ internal sealed class MainForm : Form
         }
         _engine = new DesktopEngine(_saved);
 
-        _trayMenu.Items.Add("設定", null, (_, _) => ShowSettings());
+        _trayMenu.Items.Add("メイン画面", null, (_, _) => ShowMainWindow());
+        _trayMenu.Items.Add("設定…", null, (_, _) => ShowOptions());
         _trayMenu.Items.Add("手動修正", null, async (_, _) => await ManualCorrectionAsync());
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add(_updateStatus);
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
         _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
-        _tray.DoubleClick += (_, _) => ShowSettings();
+        _tray.DoubleClick += (_, _) => ShowMainWindow();
         var canCheckUpdates = updatesInitialized && InstalledUpdates.CanCheck;
         if (canCheckUpdates)
         {
@@ -75,6 +78,7 @@ internal sealed class MainForm : Form
         {
             SetUpdateStatus("自動更新を初期化できませんでした");
         }
+        _optionsDialog = CreateOptionsDialog();
         ShowSavedMatch();
         _autoMode.CheckedChanged += async (_, _) => { if (_autoMode.Checked) await SelectMatchAsync(null); };
         _threePlayer.CheckedChanged += async (_, _) => { if (_threePlayer.Checked) await SelectMatchAsync(true); };
@@ -82,7 +86,7 @@ internal sealed class MainForm : Form
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = canCheckUpdates ? 11 : 10
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 7
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -94,29 +98,21 @@ internal sealed class MainForm : Form
         var choose = ButtonFor("対象ウィンドウを選択", async () => await ChooseCaptureAsync());
         var stop = ButtonFor("キャプチャを停止", async () => await StopCaptureAsync());
         var saveCapture = ButtonFor("キャプチャ画像を保存…", async () => await SaveCaptureAsync());
-        layout.Controls.Add(Row(choose, stop, saveCapture, Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
+        layout.Controls.Add(Row(choose, stop, saveCapture, ButtonFor("設定…", ShowOptions),
+            Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
         layout.Controls.Add(_captureStatus, 0, 1);
         layout.Controls.Add(_preview, 0, 2);
         layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
             Caption("幅"), _width, Caption("高さ"), _height,
-            ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion))), 0, 3);
-        layout.Controls.Add(PathRow("三麻の出力先", _threePlayerOutput, ButtonFor("参照…", () => BrowseOutput(_threePlayerOutput))), 0, 4);
-        layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))), 0, 5);
-        layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
-            ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())), 0, 6);
+            ButtonFor("既定の範囲", () => SetRegion(ResultRecognizer.DefaultPointRegion)),
+            ButtonFor("読み取り範囲を保存", async () => await SaveRegionAsync())), 0, 3);
         layout.Controls.Add(Row(Caption("対局種別"), _autoMode, _threePlayer, _fourPlayer,
-            ButtonFor("設定を保存", async () => await SaveSettingsAsync()),
-            ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 7);
-        layout.Controls.Add(_settingsStatus, 0, 8);
-        if (_checkUpdates is not null && _updateCheckStatus is not null)
-            layout.Controls.Add(Row(_checkUpdates, _updateCheckStatus), 0, 9);
-        layout.Controls.Add(Caption("設定画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, layout.RowCount - 1);
+            ButtonFor("手動修正", async () => await ManualCorrectionAsync())), 0, 4);
+        layout.Controls.Add(_settingsStatus, 0, 5);
+        layout.Controls.Add(Caption("メイン画面を閉じてもキャプチャは続きます。終了するにはタスクトレイのメニューを使います。"), 0, 6);
 
         foreach (var input in new[] { _x, _y, _width, _height })
             input.ValueChanged += (_, _) => _preview.SetRegion(SelectedRegion);
-        _threePlayerOutput.Text = _saved.ThreePlayerOutputPath;
-        _fourPlayerOutput.Text = _saved.FourPlayerOutputPath;
-        _tesseract.Text = _saved.TesseractPath;
         SetRegion(_saved.Region);
         _sampling.Tick += async (_, _) => await SampleAsync();
         VisibleChanged += (_, _) => { if (!CanPreview) _preview.SetFrame(null); };
@@ -134,12 +130,57 @@ internal sealed class MainForm : Form
         _height.Value = region.Height;
     }
 
-    private void ShowSettings()
+    private void ShowMainWindow()
     {
         if (_exiting) return;
         Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
+    }
+
+    private Form CreateOptionsDialog()
+    {
+        var dialog = new Form
+        {
+            Text = "雀魂段位メーター — 設定", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi,
+            StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+            ClientSize = new Size(680, 265), MinimumSize = new Size(540, 260), MinimizeBox = false
+        };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, AutoScroll = true
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        dialog.Controls.Add(layout);
+        layout.Controls.Add(PathRow("三麻の出力先", _threePlayerOutput, ButtonFor("参照…", () => BrowseOutput(_threePlayerOutput))));
+        layout.Controls.Add(PathRow("四麻の出力先", _fourPlayerOutput, ButtonFor("参照…", () => BrowseOutput(_fourPlayerOutput))));
+        layout.Controls.Add(PathRow("Tesseract", _tesseract, ButtonFor("参照…", BrowseTesseract),
+            ButtonFor("Tesseractを導入", async () => await InstallTesseractAsync())));
+        if (_checkUpdates is not null && _updateCheckStatus is not null)
+            layout.Controls.Add(Row(_checkUpdates, _updateCheckStatus));
+        layout.Controls.Add(_optionsStatus);
+        var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.Cancel };
+        layout.Controls.Add(Row(ButtonFor("設定を保存", async () => await SaveOptionsAsync()), close));
+        dialog.CancelButton = close;
+        return dialog;
+    }
+
+    private void ShowOptions()
+    {
+        if (_exiting) return;
+        if (_optionsDialog.Visible)
+        {
+            _optionsDialog.Activate();
+            return;
+        }
+        if (_commandRunning) return;
+
+        ShowMainWindow();
+        _threePlayerOutput.Text = _saved.ThreePlayerOutputPath;
+        _fourPlayerOutput.Text = _saved.FourPlayerOutputPath;
+        _tesseract.Text = _saved.TesseractPath;
+        _optionsStatus.Text = "";
+        _optionsDialog.ShowDialog(this);
     }
 
     private Task ChooseCaptureAsync() => CommandAsync("キャプチャを開始できません", async () =>
@@ -181,15 +222,25 @@ internal sealed class MainForm : Form
         _settingsStatus.Text = $"キャプチャ画像を保存しました: {path}";
     });
 
-    private Task SaveSettingsAsync() => CommandAsync("設定を保存できません", async () =>
+    private Task SaveRegionAsync() => CommandAsync("読み取り範囲を保存できません", async () =>
     {
         var region = SelectedRegion;
-        var settings = new OverlaySettings(_threePlayerOutput.Text, _fourPlayerOutput.Text, _tesseract.Text,
-            region.X, region.Y, region.Width, region.Height, _saved.ThreePlayer, _saved.AutoMatchMode);
+        var settings = _saved with { X = region.X, Y = region.Y, Width = region.Width, Height = region.Height };
         _saved = await Task.Run(() => _engine.SaveSettings(settings));
-        ShowSavedMatch();
-        _settingsStatus.Text = "設定を保存しました。";
+        _settingsStatus.Text = "読み取り範囲を保存しました。";
     });
+
+    private Task SaveOptionsAsync() => CommandAsync("設定を保存できません", async () =>
+    {
+        var settings = _saved with
+        {
+            ThreePlayerOutputPath = _threePlayerOutput.Text,
+            FourPlayerOutputPath = _fourPlayerOutput.Text,
+            TesseractPath = _tesseract.Text
+        };
+        _saved = await Task.Run(() => _engine.SaveSettings(settings));
+        _optionsStatus.Text = "設定を保存しました。";
+    }, _optionsStatus);
 
     private async Task SelectMatchAsync(bool? threePlayer)
     {
@@ -209,7 +260,7 @@ internal sealed class MainForm : Form
         _threePlayer.Checked = _saved.ManualThreePlayer == true;
         _fourPlayer.Checked = _saved.ManualThreePlayer == false;
         _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
-        Text = $"雀魂段位メーター — 設定（{_saved.MatchLabel}）";
+        Text = $"雀魂段位メーター — {_saved.MatchLabel}";
     }
 
     private Task ManualCorrectionAsync() => CommandAsync("手動修正を保存できません", async () =>
@@ -258,7 +309,7 @@ internal sealed class MainForm : Form
         _settingsStatus.Text = $"手動修正を保存しました。{OverlaySettings.ModeLabel(threePlayer)}の保存先: {_saved.OutputPath(threePlayer)}";
     });
 
-    private async Task CommandAsync(string title, Func<Task> command)
+    private async Task CommandAsync(string title, Func<Task> command, Label? status = null)
     {
         if (_commandRunning || _exiting) return;
         _commandRunning = true;
@@ -270,8 +321,9 @@ internal sealed class MainForm : Form
         }
         catch (Exception error)
         {
-            _settingsStatus.Text = $"{title}: {error.Message}";
-            MessageBox.Show(Visible ? this : null, error.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            (status ?? _settingsStatus).Text = $"{title}: {error.Message}";
+            var owner = _optionsDialog.Visible ? _optionsDialog : Visible ? this : null;
+            MessageBox.Show(owner, error.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -322,25 +374,25 @@ internal sealed class MainForm : Form
             Title = $"{output.AccessibleName}（OBS用テキスト）", Filter = "テキスト ファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
             FileName = output.Text, OverwritePrompt = false
         };
-        if (dialog.ShowDialog(this) == DialogResult.OK) output.Text = dialog.FileName;
+        if (dialog.ShowDialog(_optionsDialog) == DialogResult.OK) output.Text = dialog.FileName;
     }
 
     private void BrowseTesseract()
     {
         using var dialog = new OpenFileDialog { Title = "Tesseract の実行ファイル", Filter = "実行ファイル (*.exe)|*.exe" };
-        if (dialog.ShowDialog(this) == DialogResult.OK) _tesseract.Text = dialog.FileName;
+        if (dialog.ShowDialog(_optionsDialog) == DialogResult.OK) _tesseract.Text = dialog.FileName;
     }
 
     private Task InstallTesseractAsync() => CommandAsync("Tesseractを導入できません", async () =>
     {
-        _settingsStatus.Text = "Tesseractの導入状況を確認しています…";
+        _optionsStatus.Text = "Tesseractの導入状況を確認しています…";
         try
         {
             _tesseract.Text = await TesseractSetup.ResolveOrInstallAsync(_tesseract.Text.Trim(), _shutdown.Token);
-            _settingsStatus.Text = "Tesseractの英語データを確認しました。「設定を保存」を押してください。";
+            _optionsStatus.Text = "Tesseractの英語データを確認しました。「設定を保存」を押してください。";
         }
         catch (OperationCanceledException) when (_exiting) { }
-    });
+    }, _optionsStatus);
 
     private async Task PrepareUpdateAsync()
     {
@@ -373,6 +425,7 @@ internal sealed class MainForm : Form
     {
         if (_exiting) return;
         _exiting = true;
+        if (_optionsDialog.Visible) _optionsDialog.Close();
         _tray.Visible = false;
         _sampling.Stop();
         _shutdown.Cancel();
@@ -403,6 +456,7 @@ internal sealed class MainForm : Form
     {
         if (disposing)
         {
+            _optionsDialog.Dispose();
             _tray.Dispose();
             _trayMenu.Dispose();
             _sampling.Dispose();
