@@ -2,6 +2,7 @@ namespace RankOverlay;
 
 public sealed class MatchOutput(string threePath, string fourPath, bool? manualThreePlayer)
 {
+    private static readonly TimeSpan ModeRetention = TimeSpan.FromMinutes(1);
     private string _threePath = threePath;
     private string _fourPath = fourPath;
     private bool? _manualThreePlayer = manualThreePlayer;
@@ -9,6 +10,7 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
     private OverlayWriter _four = new(fourPath, false);
     private bool _awaitingNextMatch;
     private bool _resultOpen;
+    private bool _missedResultFrame;
     private bool _resultSaved;
     private RankResult? _candidate;
     private TimeSpan _candidateSince;
@@ -42,17 +44,26 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
     {
         if (reading is { IsResultScreen: false })
         {
-            if (_resultOpen) _detectedThreePlayer = null;
-            _resultOpen = false;
-            _resultSaved = false;
-            _awaitingNextMatch = false;
-            if (_manualThreePlayer is null && detectedThreePlayer.HasValue)
+            // One missed result frame during the animation is not a new match.
+            if (!_resultOpen || _missedResultFrame)
             {
-                _detectedThreePlayer = detectedThreePlayer;
-                _modeSeenAt = timestamp;
+                if (_resultOpen) _detectedThreePlayer = null;
+                _resultOpen = false;
+                _resultSaved = false;
+                _awaitingNextMatch = false;
+                if (_manualThreePlayer is null && detectedThreePlayer.HasValue)
+                {
+                    _detectedThreePlayer = detectedThreePlayer;
+                    _modeSeenAt = timestamp;
+                }
             }
+            _missedResultFrame = _resultOpen;
         }
-        if (!_resultOpen && timestamp - _modeSeenAt >= TimeSpan.FromSeconds(30))
+        else
+        {
+            _missedResultFrame = false;
+        }
+        if (!_resultOpen && timestamp - _modeSeenAt >= ModeRetention)
             _detectedThreePlayer = null;
 
         if (reading is not { IsResultScreen: true } resultScreen)
@@ -62,10 +73,11 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
             return;
         }
 
+        if (!_awaitingNextMatch && !_resultSaved && _manualThreePlayer is null && detectedThreePlayer.HasValue &&
+            (!_resultOpen || !_detectedThreePlayer.HasValue))
+            _detectedThreePlayer = detectedThreePlayer;
         _resultOpen = true;
         if (_awaitingNextMatch || _resultSaved) return;
-        if (_manualThreePlayer is null)
-            _detectedThreePlayer ??= detectedThreePlayer;
         if (_candidate != resultScreen.Result)
         {
             _candidate = resultScreen.Result;
