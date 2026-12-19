@@ -251,11 +251,57 @@ public sealed class ResultRecognizer
         return false;
     }
 
+    public bool? ReadBadgeMode(Image<Rgb24> frame, FrameGeometry geometry, RankResult result)
+    {
+        foreach (var tier in tiers)
+        {
+            if (!result.Rank.StartsWith(tier.Name, StringComparison.Ordinal)) continue;
+            using var patch = new Patch(frame, EmblemRegion, geometry);
+            double three = ShapeMatch(patch, tier.ThreeShape);
+            double four = ShapeMatch(patch, tier.FourShape);
+            return three >= 0.48 && three - four >= 0.25 ? true :
+                four >= 0.48 && four - three >= 0.25 ? false : null;
+        }
+        return null;
+    }
+
+    private static double ShapeMatch(Patch patch, ShapePoint[] shape)
+    {
+        int hits = 0;
+        foreach (var (x, y, expected) in shape)
+        {
+            var actual = patch.GetRow(y)[x];
+            if (Math.Abs(actual.R - expected.R) + Math.Abs(actual.G - expected.G) +
+                Math.Abs(actual.B - expected.B) <= 60) hits++;
+        }
+        return (double)hits / shape.Length;
+    }
+
+    private static ShapePoint[] ShapePoints(Image<Rgba32> icon, Image<Rgba32> other)
+    {
+        // Sample opaque interiors that are absent from the other silhouette.
+        var points = new List<ShapePoint>();
+        for (int y = 8; y < icon.Height - 8; y += 5)
+        for (int x = 8; x < icon.Width - 8; x += 5)
+        {
+            var pixel = icon[x, y];
+            if (pixel.A < 250) continue;
+            bool exclusive = true;
+            for (int dy = -4; dy <= 4 && exclusive; dy += 4)
+            for (int dx = -4; dx <= 4 && exclusive; dx += 4)
+                exclusive = other[x + dx, y + dy].A <= 20;
+            if (exclusive)
+                points.Add(new(x * EmblemRegion.Width / icon.Width, y * EmblemRegion.Height / icon.Height,
+                    new(pixel.R, pixel.G, pixel.B)));
+        }
+        return points.ToArray();
+    }
+
     private static TierTemplate LoadTier(string directory, string file, string name, int[] limits)
     {
-        using var icon = Image.Load<Rgba32>(Path.Combine(directory, file + ".png"));
-        // Only the lower character distinguishes 士, 傑, 豪, and 聖. Ignore transparent pixels
-        // and the colored emblem behind the lettering, which can change shape with the star count.
+        using var icon = Image.Load<Rgba32>(Path.Combine(directory, "4players", file + ".png"));
+        using var three = Image.Load<Rgba32>(Path.Combine(directory, "3players", file + ".png"));
+        // Only the lower character distinguishes 士, 傑, 豪, and 聖.
         var outline = new List<Point>();
         for (int y = 115; y < 229; y += 2)
         {
@@ -267,7 +313,8 @@ public sealed class ResultRecognizer
                     outline.Add(new(x * EmblemRegion.Width / icon.Width, y * EmblemRegion.Height / icon.Height));
             }
         }
-        return new(outline.ToArray(), [new(name + "1", limits[0]), new(name + "2", limits[1]), new(name + "3", limits[2])]);
+        return new(name, outline.ToArray(), [new(name + "1", limits[0]), new(name + "2", limits[1]), new(name + "3", limits[2])],
+            ShapePoints(three, icon), ShapePoints(icon, three));
     }
 
     private static bool IsLitStar(Image<Rgb24> frame, Rectangle region, FrameGeometry geometry)
@@ -400,7 +447,8 @@ public sealed class ResultRecognizer
     }
 
     private readonly record struct RankDefinition(string Rank, int Limit);
-    private sealed record TierTemplate(Point[] Outline, RankDefinition[] Ranks);
+    private sealed record TierTemplate(string Name, Point[] Outline, RankDefinition[] Ranks, ShapePoint[] ThreeShape, ShapePoint[] FourShape);
+    private readonly record struct ShapePoint(int X, int Y, Rgb24 Color);
 
     private readonly struct Patch : IDisposable
     {

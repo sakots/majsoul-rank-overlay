@@ -119,8 +119,8 @@ Auto(original, 113);
 ExpectModes("雀傑2 700/1400", "雀傑1 674/1200");
 Auto(playing, 114, true);
 Auto(playing, 115, true);
-Auto(original, 147, false);
-Auto(original, 148, false);
+auto.Observe(original, TimeSpan.FromSeconds(147), detectedThreePlayer: false, badgeThreePlayer: true);
+auto.Observe(original, TimeSpan.FromSeconds(148), detectedThreePlayer: false, badgeThreePlayer: true);
 ExpectModes("雀傑1 673/1200", "雀傑1 674/1200");
 auto.Configure(three, four, true);
 auto.TryPublishReadyResult();
@@ -151,6 +151,15 @@ foreach (bool threePlayer in new[] { true, false })
     unresolved.Observe(original, TimeSpan.FromSeconds(4));
     if (File.Exists(other)) throw new Exception("A published result leaked into the other mode after another switch.");
 }
+
+var ambiguousThree = Path.Combine(directory, "ambiguous-3.txt");
+var ambiguousFour = Path.Combine(directory, "ambiguous-4.txt");
+var ambiguous = new MatchOutput(ambiguousThree, ambiguousFour, null);
+ambiguous.Observe(original, TimeSpan.Zero, badgeThreePlayer: true);
+ambiguous.Observe(original, TimeSpan.FromSeconds(1), badgeThreePlayer: false);
+ambiguous.Observe(original, TimeSpan.FromSeconds(2));
+if (File.Exists(ambiguousThree) || File.Exists(ambiguousFour))
+    throw new Exception("Conflicting or missing badge evidence must not update either file.");
 
 var delayedPath = Path.Combine(directory, "delayed.txt");
 var delayed = new MatchOutput(delayedPath, four, null);

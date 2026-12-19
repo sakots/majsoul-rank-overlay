@@ -15,6 +15,7 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
     private RankResult? _candidate;
     private TimeSpan _candidateSince;
     private bool _candidateStable;
+    private bool? _candidateBadgeMode;
     private bool? _detectedThreePlayer;
     private TimeSpan _modeSeenAt;
 
@@ -40,7 +41,7 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
         Observe(null, timestamp);
     }
 
-    public void Observe(FrameReading? reading, TimeSpan timestamp, bool? detectedThreePlayer = null)
+    public void Observe(FrameReading? reading, TimeSpan timestamp, bool? detectedThreePlayer = null, bool? badgeThreePlayer = null)
     {
         if (reading is { IsResultScreen: false })
         {
@@ -70,6 +71,7 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
         {
             _candidate = null;
             _candidateStable = false;
+            _candidateBadgeMode = null;
             return;
         }
 
@@ -88,15 +90,20 @@ public sealed class MatchOutput(string threePath, string fourPath, bool? manualT
         {
             _candidateStable = true;
         }
-        TryPublishReadyResult();
+        var confirmedBadgeMode = _candidateStable && _candidateBadgeMode == badgeThreePlayer ? badgeThreePlayer : null;
+        _candidateBadgeMode = badgeThreePlayer;
+        TryPublishReadyResult(confirmedBadgeMode);
     }
 
-    public bool TryPublishReadyResult()
+    public bool TryPublishReadyResult() => TryPublishReadyResult(null);
+
+    private bool TryPublishReadyResult(bool? badgeMode)
     {
         if (_awaitingNextMatch || _resultSaved || !_candidateStable || _candidate is not { } result ||
-            ActiveThreePlayer is not { } mode) return false;
+            (ActiveThreePlayer ?? badgeMode) is not { } mode) return false;
 
         Writer(mode).Save(result);
+        if (_manualThreePlayer is null) _detectedThreePlayer = mode;
         _resultSaved = true;
         return true;
     }

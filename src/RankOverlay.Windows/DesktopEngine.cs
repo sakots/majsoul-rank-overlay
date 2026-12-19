@@ -95,12 +95,17 @@ internal sealed class DesktopEngine(OverlaySettings settings)
             var geometry = captureGeometry;
             FrameReading reading;
             bool? detectedThreePlayer = null;
+            bool? badgeThreePlayer = null;
             try
             {
                 _recognizer ??= new ResultRecognizer(_settings.TesseractPath, Templates);
                 (reading, geometry) = await _recognizer.ReadWithGeometryAsync(frame, geometry, _settings.Region, cancellationToken).ConfigureAwait(false);
                 if (_settings.AutoMatchMode)
+                {
                     detectedThreePlayer = (_modeRecognizer ??= new MatchModeRecognizer(Templates)).ReadThreePlayer(frame, captureGeometry, reading.IsResultScreen);
+                    if (detectedThreePlayer is null && reading.Result is { } badgeResult)
+                        badgeThreePlayer = _recognizer.ReadBadgeMode(frame, geometry, badgeResult);
+                }
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -116,7 +121,7 @@ internal sealed class DesktopEngine(OverlaySettings settings)
             }
             try
             {
-                _writer.Observe(reading, timestamp, detectedThreePlayer);
+                _writer.Observe(reading, timestamp, detectedThreePlayer, badgeThreePlayer);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {

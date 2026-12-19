@@ -59,7 +59,7 @@ dotnet publish "$project/RankOverlay.Windows.csproj" --configuration Release \
     -p:DebugType=None --output "$publish"
 
 for entry in "$main_exe" templates/result-screen.png templates/match-mode/{three-player,four-player}.png \
-    templates/rank/{novice,adept,expert,master,saint}.png; do
+    templates/rank/{3players,4players}/{novice,adept,expert,master,saint,celestial}.png; do
     [[ -s $publish/$entry ]] || fail "publish is missing $entry"
 done
 private_entry=$(find "$publish" \( -iname '*.lic' -o -iname portable.flag -o \
