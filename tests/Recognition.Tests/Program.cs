@@ -174,8 +174,40 @@ using (var dimmedResult = Load("captures/3players/result-adept-2-327"))
 }
 
 await ExpectFourPlayerUpdate();
+await ExpectBadgeFallback();
 await ExpectThreePlayerUpdateThroughAnimation();
 
+async Task ExpectBadgeFallback()
+{
+    var folder = Directory.CreateTempSubdirectory();
+    try
+    {
+        foreach (var (name, threePlayer, text) in new[]
+        {
+            ("captures/3players/result-expert-2-286", true, "三麻 雀傑2 286/1400"),
+            ("templates/result-screen", false, "四麻 雀傑1 732/1200"),
+            ("captures/3players/result-adept-2-327", true, "三麻 雀士2 327/800"),
+            ("captures/4players/result-adept-2-774", false, "四麻 雀士2 774/800")
+        })
+        {
+            using var frame = Load(name);
+            var (reading, geometry) = await recognizer.ReadWithGeometryAsync(frame, FrameGeometry.Detect(frame));
+            string threePath = Path.Combine(folder.FullName, Path.GetFileName(name) + "-3.txt");
+            string fourPath = Path.Combine(folder.FullName, Path.GetFileName(name) + "-4.txt");
+            var output = new MatchOutput(threePath, fourPath, null);
+            var badgeMode = recognizer.ReadBadgeMode(frame, geometry, reading.Result!);
+            output.Observe(reading, TimeSpan.Zero, badgeThreePlayer: badgeMode);
+            output.Observe(reading, TimeSpan.FromSeconds(1), badgeThreePlayer: badgeMode);
+            if (File.ReadAllText(threePlayer ? threePath : fourPath) != text || File.Exists(threePlayer ? fourPath : threePath))
+                throw new InvalidOperationException($"{name}: the badge must update only its mode's file.");
+
+            Fill(frame, Rectangle.Ceiling(geometry.ToFrame(new Rectangle(1671, 588, 323, 320))), default);
+            if (recognizer.ReadBadgeMode(frame, geometry, reading.Result!) is not null)
+                throw new InvalidOperationException($"{name}: missing badge must not imply a mode.");
+        }
+    }
+    finally { folder.Delete(recursive: true); }
+}
 async Task ExpectThreePlayerUpdateThroughAnimation()
 {
     using var inPlay = Load("captures/3players/in-play/east-1b");
@@ -276,7 +308,7 @@ using (var pointLines = Load("fixtures/rank-point-lines"))
         using var fixture = (stars == 1 ? four : three).Clone();
         var emblemRegion = new Rectangle(1671, 588, 323, 320);
         Fill(fixture, emblemRegion, default);
-        using var emblem = Image.Load<Rgba32>(Path.Combine(templates, "rank", asset + ".png"));
+        using var emblem = Image.Load<Rgba32>(Path.Combine(templates, "rank", "4players", asset + ".png"));
         emblem.Mutate(context => context.Resize(emblemRegion.Size));
         fixture.Mutate(context => context.DrawImage(emblem, emblemRegion.Location, 1f));
         if (stars >= 2)
