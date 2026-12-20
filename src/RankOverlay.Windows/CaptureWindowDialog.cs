@@ -44,7 +44,7 @@ internal sealed class CaptureWindowDialog : Form
         CancelButton = cancel;
         _windows.SelectedIndexChanged += (_, _) => _select.Enabled = Selection is not null;
         _windows.DrawItem += DrawWindow;
-        _windows.ViewPainted += QueueThumbnailUpdate;
+        _windows.ViewportScrolled += QueueThumbnailUpdate;
         _windows.MouseDoubleClick += (_, args) =>
         {
             int index = _windows.IndexFromPoint(args.Location);
@@ -66,6 +66,8 @@ internal sealed class CaptureWindowDialog : Form
 
     private void DrawWindow(object? sender, DrawItemEventArgs args)
     {
+        // Native scrolling can redraw rows directly without dispatching WM_PAINT.
+        QueueThumbnailUpdate();
         args.DrawBackground();
         if (args.Index < 0) return;
         var preview = PreviewBounds(args.Bounds);
@@ -168,7 +170,7 @@ internal sealed class CaptureWindowDialog : Form
 
     private sealed class ThumbnailList : ListBox
     {
-        internal event Action? ViewPainted;
+        internal event Action? ViewportScrolled;
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -186,10 +188,12 @@ internal sealed class CaptureWindowDialog : Form
 
         protected override void WndProc(ref Message message)
         {
-            const int WmPaint = 0x000F;
+            const int WmKeyDown = 0x0100;
+            const int WmVerticalScroll = 0x0115;
+            const int WmMouseWheel = 0x020A;
             base.WndProc(ref message);
-            // The native list paints again when scrolling, including with the keyboard.
-            if (message.Msg == WmPaint) ViewPainted?.Invoke();
+            if (message.Msg is WmVerticalScroll or WmMouseWheel or WmKeyDown)
+                ViewportScrolled?.Invoke();
         }
     }
 }
