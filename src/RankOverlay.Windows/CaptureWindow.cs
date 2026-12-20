@@ -11,8 +11,6 @@ internal sealed record CaptureWindow(nint Handle, uint ProcessId, string Title)
     private static readonly Guid CaptureInteropId = new("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
     private static readonly Guid CaptureItemId = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
 
-    public override string ToString() => Title;
-
     internal static unsafe List<CaptureWindow> Enumerate()
     {
         var windows = new List<CaptureWindow>();
