@@ -150,6 +150,7 @@ internal sealed class CaptureWindowDialog : Form
             }
         }
         finally { _windows.EndUpdate(); }
+        _windows.Reflow();
         if (selected is not null)
         {
             selected.Selected = selected.Focused = true;
