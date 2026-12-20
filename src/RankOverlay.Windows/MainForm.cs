@@ -102,7 +102,7 @@ internal sealed class MainForm : Form
         var stop = ButtonFor("キャプチャを停止", async () => await StopCaptureAsync());
         var saveCapture = ButtonFor("キャプチャ画像を保存…", async () => await SaveCaptureAsync());
         layout.Controls.Add(Row(choose, stop, saveCapture, ButtonFor("設定…", ShowOptions),
-            Caption("Windows の選択画面で、画面全体ではなく雀魂のウィンドウを選んでください。")), 0, 0);
+            Caption("一覧から雀魂のウィンドウを選んでください。")), 0, 0);
         layout.Controls.Add(_captureStatus, 0, 1);
         layout.Controls.Add(_preview, 0, 2);
         layout.Controls.Add(Row(Caption("ポイント範囲（2563 × 1486 基準）"), Caption("X"), _x, Caption("Y"), _y,
@@ -198,15 +198,31 @@ internal sealed class MainForm : Form
         if (!GraphicsCaptureSession.IsSupported())
             throw new NotSupportedException("この環境では Windows Graphics Capture を利用できません。");
 
-        var picker = new GraphicsCapturePicker();
-        InitializeWithWindow.Initialize(picker, Handle);
-        var item = await picker.PickSingleItemAsync();
+        GraphicsCaptureItem? item;
+        using (var dialog = new CaptureWindowDialog { Icon = _appIcon })
+        {
+            var choice = dialog.ShowDialog(this);
+            if (_exiting) return;
+            if (choice == DialogResult.OK && dialog.Selection is { } window)
+                item = window.CreateItem();
+            else if (choice == DialogResult.Retry)
+                item = await PickWithWindowsAsync();
+            else
+                return;
+        }
         if (item is null || _exiting) return;
         var status = await Task.Run(() => _engine.StartCapture(item));
         _preview.SetFrame(null);
         SetCaptureStatus(status);
         _sampling.Start();
     });
+
+    private async Task<GraphicsCaptureItem?> PickWithWindowsAsync()
+    {
+        var picker = new GraphicsCapturePicker();
+        InitializeWithWindow.Initialize(picker, Handle);
+        return await picker.PickSingleItemAsync();
+    }
 
     private Task StopCaptureAsync() => CommandAsync("キャプチャを停止できません", async () =>
     {
