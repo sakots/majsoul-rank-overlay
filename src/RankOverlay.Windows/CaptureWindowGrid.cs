@@ -5,11 +5,12 @@ namespace RankOverlay.Windows;
 internal sealed class CaptureWindowGrid : ListView
 {
     private readonly ImageList _previewSlot = new() { ColorDepth = ColorDepth.Depth32Bit };
+    private bool _layoutQueued;
 
     internal CaptureWindowGrid()
     {
         View = View.LargeIcon;
-        Alignment = ListViewAlignment.Top;
+        AutoArrange = false;
         BorderStyle = BorderStyle.FixedSingle;
         HideSelection = false;
         LabelWrap = false;
@@ -36,9 +37,24 @@ internal sealed class CaptureWindowGrid : ListView
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
-        if (!IsHandleCreated) return;
-        ArrangeIcons(ListViewAlignment.Top);
-        ViewportChanged?.Invoke();
+        QueueReflow();
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        _layoutQueued = false;
+        base.OnHandleDestroyed(e);
+    }
+
+    private void QueueReflow()
+    {
+        if (_layoutQueued || !IsHandleCreated) return;
+        _layoutQueued = true;
+        BeginInvoke(() =>
+        {
+            _layoutQueued = false;
+            Reflow();
+        });
     }
 
     private void ApplyIconLayout()
@@ -62,11 +78,22 @@ internal sealed class CaptureWindowGrid : ListView
             _ = _previewSlot.Handle;
         }
 
+        QueueReflow();
+    }
+
+    internal void Reflow()
+    {
+        if (!IsHandleCreated || ClientSize.Width <= 0) return;
+        var layout = new ThumbnailGridLayout(ClientSize.Width, _previewSlot.ImageSize, LogicalToDeviceUnits(24), Font.Height);
         const int LvmSetIconSpacing = 0x1035;
-        int column = width + LogicalToDeviceUnits(24);
-        int row = height + Font.Height + LogicalToDeviceUnits(24);
-        SendMessageW(Handle, LvmSetIconSpacing, 0, (row << 16) | column);
-        ArrangeIcons(ListViewAlignment.Top);
+        BeginUpdate();
+        try
+        {
+            SendMessageW(Handle, LvmSetIconSpacing, 0, (layout.RowHeight << 16) | layout.ColumnWidth);
+            for (int i = 0, count = Items.Count; i < count; i++)
+                Items[i].Position = layout.Position(i);
+        }
+        finally { EndUpdate(); }
         ViewportChanged?.Invoke();
     }
 
@@ -93,4 +120,23 @@ internal sealed class CaptureWindowGrid : ListView
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint SendMessageW(nint hwnd, int message, nint wParam, nint lParam);
+}
+
+internal readonly struct ThumbnailGridLayout
+{
+    private readonly int _columns;
+    private readonly Point _inset;
+    internal int ColumnWidth { get; }
+    internal int RowHeight { get; }
+
+    internal ThumbnailGridLayout(int availableWidth, Size thumbnail, int gap, int labelHeight)
+    {
+        _columns = Math.Max(1, availableWidth / (thumbnail.Width + gap));
+        ColumnWidth = Math.Max(thumbnail.Width, availableWidth / _columns);
+        RowHeight = thumbnail.Height + labelHeight + gap;
+        _inset = new((ColumnWidth - thumbnail.Width) / 2, gap / 4);
+    }
+
+    internal Point Position(int index) =>
+        new(_inset.X + index % _columns * ColumnWidth, _inset.Y + index / _columns * RowHeight);
 }
