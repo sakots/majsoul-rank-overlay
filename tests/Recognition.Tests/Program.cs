@@ -105,6 +105,12 @@ using (var noTitle = four.Clone())
     Expect("offset confirm button alone does not identify a result", default, await withoutOcr.ReadAsync(offset));
 }
 
+using (var wideWithoutConfirm = Load("captures/3players/result-saint-3-4500"))
+{
+    Fill(wideWithoutConfirm, new Rectangle(1595, 826, 230, 85), default);
+    Expect("ultrawide result without confirm button", default, await withoutOcr.ReadAsync(wideWithoutConfirm));
+}
+
 using (var noConfirm = four.Clone())
 {
     Fill(noConfirm, new Rectangle(2180, 1320, 315, 90), default);
@@ -184,6 +190,7 @@ async Task ExpectBadgeFallback()
     {
         foreach (var (name, threePlayer, text) in new[]
         {
+            ("captures/3players/result-saint-3-4500", true, "三麻 雀聖3 4500/9000"),
             ("captures/3players/result-expert-2-286", true, "三麻 雀傑2 286/1400"),
             ("templates/result-screen", false, "四麻 雀傑1 732/1200"),
             ("captures/3players/result-adept-2-327", true, "三麻 雀士2 327/800"),

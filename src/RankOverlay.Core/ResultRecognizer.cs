@@ -124,10 +124,16 @@ public sealed class ResultRecognizer
 
     private FrameGeometry? AlignCenteredResult(Image<Rgb24> frame, FrameGeometry geometry)
     {
-        if (geometry.CenterAtWidthScale() is not { } panel) return null;
-
-        // The title scales with height, unlike the centered result panel.
         var header = geometry.CenterAtHeightScale();
+        if (geometry.CenterAtWidthScale() is not { } panel)
+        {
+            // On a wider viewport, the whole result layout scales with height instead.
+            if (header.Reference.Width <= geometry.Reference.Width) return null;
+            var wide = AlignToTitle(frame, header);
+            return wide is { } aligned && HasConfirm(frame, aligned) ? aligned : null;
+        }
+
+        // In taller windows only the title scales with height, not the result panel.
         if (AlignToTitle(frame, header) is not { } alignedTitle) return null;
 
         int horizontalOffset = header.Reference.X - alignedTitle.Reference.X;
