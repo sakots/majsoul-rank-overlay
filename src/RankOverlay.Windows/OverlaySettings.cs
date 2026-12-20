@@ -11,7 +11,7 @@ internal sealed record OverlaySettings(string ThreePlayerOutputPath, string Four
     internal static bool IsPortable { get; } = File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"));
     private static readonly string SettingsDirectory = IsPortable
         ? Path.Combine(AppContext.BaseDirectory, "data")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MajsoulRankOverlay");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppEdition.ProfileDirectoryName);
     private static readonly string SettingsPath = Path.Combine(SettingsDirectory, "settings.json");
     private static readonly string DefaultThreePlayerOutput = Path.Combine(SettingsDirectory, "rank-3.txt");
     private static readonly string DefaultFourPlayerOutput = Path.Combine(SettingsDirectory, "rank-4.txt");

@@ -10,6 +10,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(DistributionBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);DISTRIBUTION_BUILD</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DistributionBuild)' != 'true'">
+    <AssemblyName>RankOverlay.Windows.Dev</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RankOverlay.Core/RankOverlay.Core.csproj" />
     <PackageReference Include="Velopack" Version="1.2.161" />

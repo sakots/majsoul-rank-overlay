@@ -7,20 +7,23 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        bool updatesInitialized;
+        bool updatesInitialized = !AppEdition.IsDevelopment && InitializeUpdates(args);
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainForm(updatesInitialized));
+    }
+
+    private static bool InitializeUpdates(string[] args)
+    {
         try
         {
             VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
-            updatesInitialized = true;
+            return true;
         }
         catch (Exception error) when (args.Length == 0)
         {
             // Fail open for normal startup, but do not open the app if an installer hook fails.
             InstalledUpdates.LogFailure("Velopack startup failed.", error);
-            updatesInitialized = false;
+            return false;
         }
-
-        ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm(updatesInitialized));
     }
 }

@@ -55,7 +55,7 @@ stage="$work/assets/$output_name"
 mkdir -p -- "$packed" "$stage"
 
 dotnet publish "$project/RankOverlay.Windows.csproj" --configuration Release \
-    --runtime "$channel" --self-contained true -p:Version="$version" \
+    --runtime "$channel" --self-contained true -p:Version="$version" -p:DistributionBuild=true \
     -p:DebugType=None --output "$publish"
 
 for entry in "$main_exe" templates/result-screen.png templates/match-mode/{three-player,four-player}.png \
