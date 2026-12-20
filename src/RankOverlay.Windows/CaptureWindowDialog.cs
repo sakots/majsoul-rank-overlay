@@ -7,6 +7,8 @@ internal sealed class CaptureWindowDialog : Form
         Dock = DockStyle.Fill, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 88, Sorted = true
     };
     private readonly Dictionary<int, WindowThumbnail> _thumbnails = [];
+    private bool _resizing;
+    private bool _thumbnailUpdateQueued;
     private readonly Label _hint = new() { AutoSize = true };
     private readonly Button _select = new()
     {
@@ -42,7 +44,7 @@ internal sealed class CaptureWindowDialog : Form
         CancelButton = cancel;
         _windows.SelectedIndexChanged += (_, _) => _select.Enabled = Selection is not null;
         _windows.DrawItem += DrawWindow;
-        _windows.ViewPainted += UpdateThumbnails;
+        _windows.ViewPainted += QueueThumbnailUpdate;
         _windows.MouseDoubleClick += (_, args) =>
         {
             int index = _windows.IndexFromPoint(args.Location);
@@ -76,9 +78,22 @@ internal sealed class CaptureWindowDialog : Form
         args.DrawFocusRectangle();
     }
 
+    private bool CanUpdateThumbnails => !_resizing && Visible && IsHandleCreated && _windows.IsHandleCreated;
+
+    private void QueueThumbnailUpdate()
+    {
+        if (_thumbnailUpdateQueued || !CanUpdateThumbnails) return;
+        // Native paints can occur inside layout. Read row bounds only after the message returns.
+        _thumbnailUpdateQueued = true;
+        BeginInvoke(() =>
+        {
+            _thumbnailUpdateQueued = false;
+            if (CanUpdateThumbnails) UpdateThumbnails();
+        });
+    }
+
     private void UpdateThumbnails()
     {
-        if (!Visible || !IsHandleCreated) return;
         var listBounds = _windows.ClientRectangle;
         var origin = PointToClient(_windows.PointToScreen(Point.Empty));
         int first = Math.Max(0, _windows.TopIndex);
@@ -86,7 +101,7 @@ internal sealed class CaptureWindowDialog : Form
         for (; next < _windows.Items.Count; next++)
         {
             var bounds = PreviewBounds(_windows.GetItemRectangle(next));
-            if (!listBounds.Contains(bounds)) break;
+            if (bounds.Width <= 0 || bounds.Height <= 0 || !listBounds.Contains(bounds)) break;
             bounds.Offset(origin);
             if (!_thumbnails.TryGetValue(next, out var thumbnail))
             {
@@ -111,8 +126,23 @@ internal sealed class CaptureWindowDialog : Form
         _thumbnails.Clear();
     }
 
+    protected override void OnResizeBegin(EventArgs e)
+    {
+        _resizing = true;
+        ClearThumbnails();
+        base.OnResizeBegin(e);
+    }
+
+    protected override void OnResizeEnd(EventArgs e)
+    {
+        base.OnResizeEnd(e);
+        _resizing = false;
+        QueueThumbnailUpdate();
+    }
+
     protected override void OnHandleDestroyed(EventArgs e)
     {
+        _thumbnailUpdateQueued = false;
         ClearThumbnails();
         base.OnHandleDestroyed(e);
     }
