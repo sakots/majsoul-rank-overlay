@@ -2,10 +2,11 @@ namespace RankOverlay.Windows;
 
 internal sealed class CaptureWindowDialog : Form
 {
-    private readonly ListBox _windows = new()
+    private readonly ThumbnailList _windows = new()
     {
-        Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, Sorted = true
+        Dock = DockStyle.Fill, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 88, Sorted = true
     };
+    private readonly Dictionary<int, WindowThumbnail> _thumbnails = [];
     private readonly Label _hint = new() { AutoSize = true };
     private readonly Button _select = new()
     {
@@ -19,7 +20,7 @@ internal sealed class CaptureWindowDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         MinimizeBox = false;
-        ClientSize = new Size(600, 360);
+        ClientSize = new Size(650, 440);
         MinimumSize = new Size(540, 230);
 
         var refresh = new Button { Text = "一覧を更新", AutoSize = true };
@@ -40,6 +41,8 @@ internal sealed class CaptureWindowDialog : Form
         AcceptButton = _select;
         CancelButton = cancel;
         _windows.SelectedIndexChanged += (_, _) => _select.Enabled = Selection is not null;
+        _windows.DrawItem += DrawWindow;
+        _windows.ViewPainted += UpdateThumbnails;
         _windows.MouseDoubleClick += (_, args) =>
         {
             int index = _windows.IndexFromPoint(args.Location);
@@ -53,6 +56,67 @@ internal sealed class CaptureWindowDialog : Form
 
     internal CaptureWindow? Selection => _windows.SelectedItem as CaptureWindow;
 
+    private Rectangle PreviewBounds(Rectangle row)
+    {
+        int inset = LogicalToDeviceUnits(6);
+        return new Rectangle(row.X + inset, row.Y + inset, LogicalToDeviceUnits(136), row.Height - 2 * inset);
+    }
+
+    private void DrawWindow(object? sender, DrawItemEventArgs args)
+    {
+        args.DrawBackground();
+        if (args.Index < 0) return;
+        var preview = PreviewBounds(args.Bounds);
+        args.Graphics.FillRectangle(SystemBrushes.ControlDark, preview);
+        int left = preview.Right + LogicalToDeviceUnits(10);
+        var title = new Rectangle(left, args.Bounds.Top, Math.Max(0, args.Bounds.Right - left), args.Bounds.Height);
+        TextRenderer.DrawText(args.Graphics, ((CaptureWindow)_windows.Items[args.Index]).Title, _windows.Font, title,
+            args.ForeColor, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix);
+        args.DrawFocusRectangle();
+    }
+
+    private void UpdateThumbnails()
+    {
+        if (!Visible || !IsHandleCreated) return;
+        var listBounds = _windows.ClientRectangle;
+        var origin = PointToClient(_windows.PointToScreen(Point.Empty));
+        int first = Math.Max(0, _windows.TopIndex);
+        int next = first;
+        for (; next < _windows.Items.Count; next++)
+        {
+            var bounds = PreviewBounds(_windows.GetItemRectangle(next));
+            if (!listBounds.Contains(bounds)) break;
+            bounds.Offset(origin);
+            if (!_thumbnails.TryGetValue(next, out var thumbnail))
+            {
+                var window = (CaptureWindow)_windows.Items[next];
+                _thumbnails.Add(next, thumbnail = new WindowThumbnail(Handle, window.Handle));
+            }
+            thumbnail.ShowIn(bounds);
+        }
+
+        // Dictionary removal does not invalidate its enumerator on .NET.
+        foreach (var (index, thumbnail) in _thumbnails)
+        {
+            if (index >= first && index < next) continue;
+            thumbnail.Dispose();
+            _thumbnails.Remove(index);
+        }
+    }
+
+    private void ClearThumbnails()
+    {
+        foreach (var thumbnail in _thumbnails.Values) thumbnail.Dispose();
+        _thumbnails.Clear();
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        ClearThumbnails();
+        base.OnHandleDestroyed(e);
+    }
+
     private void RefreshWindows()
     {
         var windows = CaptureWindow.Enumerate();
@@ -60,6 +124,7 @@ internal sealed class CaptureWindowDialog : Form
         _windows.BeginUpdate();
         try
         {
+            ClearThumbnails();
             _windows.Items.Clear();
             foreach (var window in windows) _windows.Items.Add(window);
             _windows.SelectedItem = previous;
@@ -69,5 +134,32 @@ internal sealed class CaptureWindowDialog : Form
             ? "ウィンドウが見つかりません。一覧を更新するか、Windows 標準の選択を開いてください。"
             : "雀魂のウィンドウをダブルクリックするか、選んで Enter キーを押してください。";
         ActiveControl = _windows;
+    }
+
+    private sealed class ThumbnailList : ListBox
+    {
+        internal event Action? ViewPainted;
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ScaleRows();
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            ScaleRows();
+        }
+
+        private void ScaleRows() => ItemHeight = Math.Min(255, LogicalToDeviceUnits(88));
+
+        protected override void WndProc(ref Message message)
+        {
+            const int WmPaint = 0x000F;
+            base.WndProc(ref message);
+            // The native list paints again when scrolling, including with the keyboard.
+            if (message.Msg == WmPaint) ViewPainted?.Invoke();
+        }
     }
 }
