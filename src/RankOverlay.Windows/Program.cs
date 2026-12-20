@@ -9,6 +9,7 @@ internal static class Program
     {
         bool updatesInitialized = !AppEdition.IsDevelopment && InitializeUpdates(args);
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.System);
         Application.Run(new MainForm(updatesInitialized));
     }
 
