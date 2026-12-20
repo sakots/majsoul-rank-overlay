@@ -45,7 +45,7 @@ internal sealed class MainForm : Form
 
     internal MainForm(bool updatesInitialized)
     {
-        Text = "雀魂段位メーター";
+        Text = AppEdition.Name;
         Icon = _appIcon;
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
@@ -66,7 +66,7 @@ internal sealed class MainForm : Form
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add(_updateStatus);
         _trayMenu.Items.Add("終了", null, async (_, _) => await ExitAsync());
-        _tray = new NotifyIcon { Icon = _appIcon, Text = "雀魂段位メーター", ContextMenuStrip = _trayMenu, Visible = true };
+        _tray = new NotifyIcon { Icon = _appIcon, Text = AppEdition.Name, ContextMenuStrip = _trayMenu, Visible = true };
         _tray.DoubleClick += (_, _) => ShowMainWindow();
         var canCheckUpdates = updatesInitialized && InstalledUpdates.CanCheck;
         if (canCheckUpdates)
@@ -77,7 +77,7 @@ internal sealed class MainForm : Form
             _updateCheckStatus = Caption("");
             Shown += async (_, _) => await PrepareUpdateAsync();
         }
-        else if (!updatesInitialized && !OverlaySettings.IsPortable)
+        else if (!AppEdition.IsDevelopment && !updatesInitialized && !OverlaySettings.IsPortable)
         {
             SetUpdateStatus("自動更新を初期化できませんでした");
         }
@@ -145,7 +145,7 @@ internal sealed class MainForm : Form
     {
         var dialog = new Form
         {
-            Text = "雀魂段位メーター — 設定", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi,
+            Text = $"{AppEdition.Name} — 設定", Icon = _appIcon, AutoScaleMode = AutoScaleMode.Dpi,
             StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
             ClientSize = new Size(800, 380), MinimumSize = new Size(540, 260), MinimizeBox = false
         };
@@ -285,8 +285,7 @@ internal sealed class MainForm : Form
         _autoMode.Checked = _saved.AutoMatchMode;
         _threePlayer.Checked = _saved.ManualThreePlayer == true;
         _fourPlayer.Checked = _saved.ManualThreePlayer == false;
-        _tray.Text = $"雀魂段位メーター — {_saved.MatchLabel}";
-        Text = $"雀魂段位メーター — {_saved.MatchLabel}";
+        _tray.Text = Text = $"{AppEdition.Name} — {_saved.MatchLabel}";
     }
 
     private Task ManualCorrectionAsync() => CommandAsync("手動修正を保存できません", async () =>
