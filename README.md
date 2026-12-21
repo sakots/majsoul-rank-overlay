@@ -83,6 +83,20 @@ Windows 11では、ウィンドウ選択・メイン・設定画面がWindowsの
 
 ## 開発・配布
 
+### Tauri開発版（Windows）
+
+現行のC#版とは別に、ウィンドウ選択とキャプチャプレビューを試す開発版です。アプリIDは `jp.sakots.majsoul-rank-meter.tauri-dev` で、C#版を終了せずに起動できます。選択前のウィンドウ画像は取得しません。OCR、OBS用ファイルの出力、自動更新は行わず、C#版の設定にも触れません。
+
+Windowsで [Tauriの開発要件](https://v2.tauri.app/start/prerequisites/) を満たしたうえで、リポジトリのルートから実行します。
+
+```powershell
+cargo install tauri-cli --version "^2" --locked
+cd experimental/tauri
+cargo tauri dev
+```
+
+雀魂を開いて一覧を更新し、タイトルをクリックまたは Enter で選びます。選択したウィンドウがプレビューに表示され、「停止」やウィンドウを閉じる操作でプレビューが止まることを確認します。
+
 - [Windows実機での検証](docs/windows-verification.md)
 - [配布ファイルを作る](docs/windows-packaging.md)
 
