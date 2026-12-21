@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>雀魂段位メーター（Tauri開発版）</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>雀魂段位メーター（Tauri開発版）</h1>
+    <p>キャプチャするウィンドウを選択してください。この開発版はOBS用のファイルを更新しません。</p>
+    <div class="actions">
+      <button id="refresh">一覧を更新</button>
+      <button id="stop" disabled>停止</button>
+    </div>
+    <p id="status" role="status">一覧を読み込んでいます。</p>
+    <ul id="windows" aria-label="キャプチャ対象"></ul>
+    <section aria-labelledby="preview-label">
+      <h2 id="preview-label">プレビュー</h2>
+      <div class="preview"><img id="preview" alt="選択中のウィンドウの映像" hidden></div>
+    </section>
+  </main>
+</body>
+</html>
