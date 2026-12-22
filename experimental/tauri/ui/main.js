@@ -5,6 +5,7 @@ const status = document.querySelector("#status");
 const preview = document.querySelector("#preview");
 const refreshButton = document.querySelector("#refresh");
 const stopButton = document.querySelector("#stop");
+const saveCaptureButton = document.querySelector("#save-capture");
 const settingsForm = document.querySelector("#settings");
 const settingsFields = settingsForm.querySelector("fieldset");
 const tesseract = document.querySelector("#tesseract");
@@ -34,7 +35,7 @@ function clearPreview() {
 
 function setControls(enabled) {
   refreshButton.disabled = matchMode.disabled = correctionFields.disabled = !enabled;
-  stopButton.disabled = !enabled || session === null;
+  stopButton.disabled = saveCaptureButton.disabled = !enabled || session === null;
   // Settings can only change while nothing is captured.
   settingsFields.disabled = !enabled || session !== null;
 }
@@ -164,6 +165,10 @@ if (invoke) {
     clearPreview();
     await invoke("stop_capture");
     status.textContent = "キャプチャを停止しました。";
+  }));
+  saveCaptureButton.addEventListener("click", () => run(async () => {
+    const path = await invoke("save_capture");
+    status.textContent = `キャプチャ画像を保存しました: ${path}`;
   }));
   settingsForm.addEventListener("submit", (event) => {
     event.preventDefault();

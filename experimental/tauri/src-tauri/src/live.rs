@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     ffi::OsString,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use image::RgbImage;
+use image::{ImageFormat, RgbImage};
 use majsoul_recognition::{LiveReading, MatchMode, Recognizer, output::ObsOutput};
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(900);
@@ -35,8 +35,9 @@ pub struct Worker {
 }
 
 pub fn channel() -> (Sampler, Worker) {
-    // A single RGB buffer travels from capture to OCR and back. While the
-    // worker owns it, capture skips sampling rather than queuing frames.
+    // One RGB buffer travels from capture to OCR and back; a second one holds
+    // the last recognized frame for saving. While the worker owns the
+    // travelling buffer, capture skips sampling rather than queuing frames.
     let (send_frame, receive_frame) = sync_channel(1);
     let (return_buffer, reuse_buffer) = sync_channel(1);
     (
@@ -132,6 +133,7 @@ struct Active {
 pub struct Recognition {
     halt: Arc<AtomicBool>,
     active: Mutex<Active>,
+    last_sample: Mutex<Option<RgbImage>>,
 }
 
 impl Recognition {
@@ -148,6 +150,7 @@ impl Recognition {
                 output,
                 status: Status::Loading,
             }),
+            last_sample: Mutex::new(None),
         });
         let session = Arc::clone(&recognition);
         let spawn = thread::Builder::new()
@@ -193,6 +196,33 @@ impl Recognition {
             Err(error) => active.status = Status::output_error(error),
         }
         Ok(())
+    }
+
+    /// Saves the frame recognition last read, unscaled, as PNG.
+    pub fn save_sample(&self, path: &Path) -> Result<(), String> {
+        let sample = self
+            .last_sample
+            .lock()
+            .map_err(|_| "キャプチャ画像を取得できません。")?
+            .clone()
+            .ok_or(
+                "まだ認識に使った画像がありません。プレビューが表示されてから保存してください。",
+            )?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        sample
+            .save_with_format(path, ImageFormat::Png)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Returns the previously kept frame's buffer for reuse.
+    fn keep_sample(&self, sample: RgbImage) -> Vec<u8> {
+        match self.last_sample.lock() {
+            Ok(mut last) => last.replace(sample).map(RgbImage::into_raw),
+            Err(_) => Some(sample.into_raw()),
+        }
+        .unwrap_or_default()
     }
 
     /// `None` when recognition already stopped; the caller writes directly.
@@ -272,7 +302,10 @@ impl Worker {
             }
             let reading = recognizer.read_live(&sample.rgb);
             if !session.observe(reading, sample.timestamp)
-                || self.recycled.try_send(sample.rgb.into_raw()).is_err()
+                || self
+                    .recycled
+                    .try_send(session.keep_sample(sample.rgb))
+                    .is_err()
             {
                 break;
             }
