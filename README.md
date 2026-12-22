@@ -85,7 +85,7 @@ Windows 11では、ウィンドウ選択・メイン・設定画面がWindowsの
 
 ### Tauri開発版（Windows）
 
-現行のC#版とは別に、ウィンドウ選択とキャプチャプレビューを試す開発版です。アプリIDは `jp.sakots.majsoul-rank-meter.tauri-dev` で、C#版を終了せずに起動できます。選択前のウィンドウ画像は取得しません。OCR、OBS用ファイルの出力、自動更新は行わず、C#版の設定にも触れません。
+現行のC#版とは別に、ウィンドウキャプチャ・終局認識・OBS出力を試す開発版です。アプリIDは `jp.sakots.majsoul-rank-meter.tauri-dev` で、C#版を終了せずに起動できます。選択前のウィンドウ画像は取得しません。自動更新は行わず、C#版の設定や出力先にも触れません。
 
 Windowsで [Tauriの開発要件](https://v2.tauri.app/start/prerequisites/) を満たしたうえで、リポジトリのルートから実行します。
 
@@ -95,7 +95,21 @@ cd experimental/tauri
 cargo tauri dev
 ```
 
-雀魂を開いて一覧を更新し、タイトルをクリックまたは Enter で選びます。選択したウィンドウがプレビューに表示され、「停止」やウィンドウを閉じる操作でプレビューが止まることを確認します。
+1. Tesseract 5（英語データ付き）を用意します。「設定」欄の Tesseract に `tesseract.exe` のフルパスを入力します。空欄なら標準のインストール先を探します。
+2. 「三麻の出力先」「四麻の出力先」にOBSが読み込むテキストファイルのフルパスを入力し、「設定を保存」を押します。既定は `%LOCALAPPDATA%\jp.sakots.majsoul-rank-meter.tauri-dev\obs` の `rank-3.txt`・`rank-4.txt` で、C#版とは別です。同じファイルは指定できません。設定は `%LOCALAPPDATA%\jp.sakots.majsoul-rank-meter.tauri-dev\settings.json` に保存され、次回起動時に読み込まれます。キャプチャ中は保存できないので、先に「停止」してください。
+3. 雀魂を開いて一覧を更新し、サムネイルかタイトルをクリック、または Enter で選びます。サムネイルはWindowsが合成して表示するもので、選択前のウィンドウ画像をアプリが読み取ることはありません。一覧からはみ出したサムネイルは表示しないので、スクロールして確認します。未保存の設定があれば、キャプチャ開始時に保存します。「対局種別」は通常「自動」にし、自動判定できない場合は三麻または四麻を選びます。対局種別は選んだ時点で保存されます。
+4. OBSのテキストソースを「ファイルから読み取り」にし、保存した出力先を指定します。ファイルは初回の終局確定時か手動修正時に作られます。
+5. 対局中や読み取りが未確定のときは表示を維持します。終局で値が確定すると該当するファイルだけが更新されます。「停止」や対象ウィンドウを閉じる操作で読み取りも停止します。
+6. 表示を直すときは「手動修正」で三麻か四麻を選び、`雀傑1 673/1200` のように段位とポイントを入力して「修正を保存」を押します。先頭の「三麻」「四麻」は省略でき、選んだ種別のファイルだけが変わります。キャプチャしていなくても使えます。終局画面を開いたまま修正した場合、その結果で修正値を上書きしません。
+
+GUIとは別に、Rustの認識処理を保存済み画像で確認できます。Tesseract 5（英語データ付き）を用意し、リポジトリのルートから実行します。
+
+```powershell
+cargo run --manifest-path experimental/tauri/recognition/Cargo.toml -- images/templates tesseract images/captures/3players/result-saint-3-4500.png
+cargo test --manifest-path experimental/tauri/recognition/Cargo.toml
+```
+
+第2引数には `tesseract.exe` のフルパスも指定できます。テストで別パスを使う場合は `TESSERACT_PATH` に設定してください。画像ごとに終局検出・段位・更新後ポイント・三麻／四麻の判定結果を返します。判定できなかった項目は未確定となり、OBS用ファイルには書き込みません。
 
 - [Windows実機での検証](docs/windows-verification.md)
 - [配布ファイルを作る](docs/windows-packaging.md)

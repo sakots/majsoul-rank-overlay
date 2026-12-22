@@ -1,0 +1,9 @@
+[package]
+name = "majsoul-recognition"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"

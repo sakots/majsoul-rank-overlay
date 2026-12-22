@@ -4,8 +4,20 @@ main { padding: 1rem; }
 h1 { font-size: 1.4rem; }
 h2 { font-size: 1.15rem; }
 .actions { display: flex; gap: .6rem; }
-button { font: inherit; padding: .45rem .75rem; }
-#windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; list-style: none; padding: 0; max-height: 11rem; overflow: auto; }
-#windows button { width: 100%; min-height: 3rem; text-align: left; overflow-wrap: anywhere; }
+button, input, select { font: inherit; padding: .45rem .75rem; }
+fieldset { margin-block: .75rem; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+.settings fieldset { display: grid; gap: .5rem; }
+.settings label { display: grid; grid-template-columns: 8rem 1fr; align-items: center; gap: .5rem; }
+.settings input { min-width: 0; }
+.settings p { margin: 0; font-size: .9rem; }
+.settings button { justify-self: start; }
+.correction fieldset { display: flex; flex-wrap: wrap; gap: .5rem; }
+#correction-text { flex: 1 1 12rem; min-width: 0; }
+.capture-settings { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-block: 1rem; }
+.capture-settings label { display: flex; align-items: center; gap: .5rem; }
+#windows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: .5rem; list-style: none; padding: 0; max-height: 26rem; overflow: auto; }
+#windows button { width: 100%; height: 100%; display: grid; grid-template-rows: auto 1fr; gap: .4rem; padding: .4rem; text-align: left; overflow-wrap: anywhere; }
+/* Windows draws the live thumbnail over this box. */
+.thumbnail { display: block; aspect-ratio: 16 / 9; background: #181818; }
 .preview { background: #181818; aspect-ratio: 16 / 9; max-height: 55vh; display: grid; place-items: center; }
 .preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
