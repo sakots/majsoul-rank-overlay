@@ -38,6 +38,21 @@ impl Destinations {
         Ok(Self { three, four })
     }
 
+    /// Creates absent files empty so OBS can select them before the first result.
+    pub fn create_missing(&self) -> io::Result<()> {
+        for path in [&self.three, &self.four] {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            match fs::File::create_new(path) {
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
     pub fn path(&self, mode: MatchMode) -> &Path {
         match mode {
             MatchMode::ThreePlayer => &self.three,

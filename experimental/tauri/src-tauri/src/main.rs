@@ -256,11 +256,29 @@ async fn show_thumbnails(
 
 #[tauri::command]
 async fn load_settings(store: State<'_, SettingsStore>) -> Result<SettingsView, String> {
+    let settings = store.lock()?.clone();
+    let warning = match settings
+        .destinations()
+        .and_then(|targets| create_outputs(&targets))
+    {
+        Ok(()) => store.load_warning().map(str::to_owned),
+        Err(error) => Some(
+            store
+                .load_warning()
+                .map_or(error.clone(), |warning| format!("{warning}\n{error}")),
+        ),
+    };
     Ok(SettingsView {
-        settings: store.lock()?.clone(),
+        settings,
         detected_tesseract: default_tesseract().to_string_lossy().into_owned(),
-        warning: store.load_warning().map(str::to_owned),
+        warning,
     })
+}
+
+fn create_outputs(targets: &output::Destinations) -> Result<(), String> {
+    targets
+        .create_missing()
+        .map_err(|error| format!("OBS用ファイルを作成できません: {error}"))
 }
 
 #[tauri::command]
@@ -284,8 +302,9 @@ async fn save_settings(
         three,
         four,
     };
-    next.destinations()?;
+    let targets = next.destinations()?;
     store.replace(&mut settings, next.clone())?;
+    create_outputs(&targets)?;
     Ok(next)
 }
 
