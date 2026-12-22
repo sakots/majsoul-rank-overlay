@@ -386,6 +386,31 @@ async fn start_capture(
 }
 
 #[tauri::command]
+async fn save_capture(app: AppHandle, state: State<'_, CaptureState>) -> Result<String, String> {
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("保存先を取得できません: {error}"))?
+        .join("captures");
+    let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let path = directory.join(format!(
+        "majsoul-capture-{:04}{:02}{:02}-{:02}{:02}{:02}-{:03}.png",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, now.wMilliseconds
+    ));
+    // PNG encoding must not block preview polling, which shares the capture lock.
+    let recognition = state
+        .lock()
+        .map_err(|_| "キャプチャの状態を取得できません。")?
+        .as_ref()
+        .map(|session| Arc::clone(&session.recognition))
+        .ok_or(NO_CAPTURE)?;
+    recognition
+        .save_sample(&path)
+        .map_err(|error| format!("キャプチャ画像を保存できません: {error}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 async fn stop_capture(state: State<'_, CaptureState>) -> Result<(), String> {
     let mut current = state
         .lock()
@@ -525,6 +550,7 @@ fn main() {
             correct_output,
             start_capture,
             stop_capture,
+            save_capture,
             set_match_mode,
             recognition_status,
             preview_frame
