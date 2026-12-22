@@ -1,10 +1,9 @@
 mod live;
 mod settings;
+mod tesseract;
 mod thumbnails;
 
 use std::{
-    env,
-    ffi::OsString,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -46,25 +45,6 @@ struct SettingsView {
     settings: AppSettings,
     detected_tesseract: String,
     warning: Option<String>,
-}
-
-fn default_tesseract() -> OsString {
-    if let Some(path) = env::var_os("TESSERACT_PATH").filter(|path| !path.is_empty()) {
-        return path;
-    }
-    for (variable, subdirectory) in [
-        ("ProgramFiles", "Tesseract-OCR"),
-        ("ProgramFiles(x86)", "Tesseract-OCR"),
-        ("LOCALAPPDATA", "Programs/Tesseract-OCR"),
-    ] {
-        if let Some(base) = env::var_os(variable).filter(|base| !base.is_empty()) {
-            let path = PathBuf::from(base).join(subdirectory).join("tesseract.exe");
-            if path.is_file() {
-                return path.into_os_string();
-            }
-        }
-    }
-    "tesseract".into()
 }
 
 #[derive(Serialize)]
@@ -270,9 +250,20 @@ async fn load_settings(store: State<'_, SettingsStore>) -> Result<SettingsView, 
     };
     Ok(SettingsView {
         settings,
-        detected_tesseract: default_tesseract().to_string_lossy().into_owned(),
+        detected_tesseract: tesseract::default_path().to_string_lossy().into_owned(),
         warning,
     })
+}
+
+#[tauri::command]
+async fn install_tesseract(tesseract: String) -> Result<String, String> {
+    // WinGet waits for the user to finish the installer.
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        tesseract::resolve_or_install(tesseract.trim())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 fn create_outputs(targets: &output::Destinations) -> Result<(), String> {
@@ -355,7 +346,7 @@ async fn start_capture(
         .map(|dir| dir.join("templates"))
         .map_err(|error| format!("認識用テンプレートの場所を取得できません: {error}"));
     let tesseract = match settings.tesseract.as_str() {
-        "" => default_tesseract(),
+        "" => tesseract::default_path(),
         path => path.into(),
     };
     let (sampler, worker) = live::channel();
@@ -547,6 +538,7 @@ fn main() {
             show_thumbnails,
             load_settings,
             save_settings,
+            install_tesseract,
             correct_output,
             start_capture,
             stop_capture,
