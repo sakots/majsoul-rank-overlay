@@ -13,11 +13,11 @@
       Link="images/captures/3players/in-play/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../images/captures/4players/in-play/east-1.png;../../images/captures/4players/in-play/east-3.png;../../images/captures/4players/in-play/east-1a-ok.png"
       Link="images/captures/4players/in-play/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../images/captures/3players/result/result-expert-2-238.png;../../images/captures/3players/result/result-expert-2-286.png;../../images/captures/3players/result/result-expert-2-310.png;../../images/captures/3players/result/result-adept-2-327.png;../../images/captures/3players/result/result-saint-3-4500.png"
+    <None Include="../../images/captures/3players/result/expert-2-238.png;../../images/captures/3players/result/expert-2-286.png;../../images/captures/3players/result/expert-2-310.png;../../images/captures/3players/result/adept-2-327.png;../../images/captures/3players/result/saint-3-4500.png"
       Link="images/captures/3players/result/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../images/captures/4players/in-play-friendly.png"
       Link="images/captures/4players/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../images/captures/4players/result/result-expert-1-673.png;../../images/captures/4players/result/result-expert-1-503.png;../../images/captures/4players/result/result-novice-2-promotion.png;../../images/captures/4players/result/result-adept-2-774.png;../../images/captures/4players/result/result-adept-3-500.png"
+    <None Include="../../images/captures/4players/result/expert-1-673.png;../../images/captures/4players/result/expert-1-503.png;../../images/captures/4players/result/novice-2-promotion.png;../../images/captures/4players/result/adept-2-774.png;../../images/captures/4players/result/adept-3-500.png"
       Link="images/captures/4players/result/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

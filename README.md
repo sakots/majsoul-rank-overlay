@@ -107,7 +107,7 @@ cargo tauri dev
 GUIとは別に、Rustの認識処理を保存済み画像で確認できます。Tesseract 5（英語データ付き）を用意し、リポジトリのルートから実行します。
 
 ```powershell
-cargo run --manifest-path experimental/tauri/recognition/Cargo.toml -- images/templates tesseract images/captures/3players/result/result-saint-3-4500.png
+cargo run --manifest-path experimental/tauri/recognition/Cargo.toml -- images/templates tesseract images/captures/3players/result/saint-3-4500.png
 cargo test --manifest-path experimental/tauri/recognition/Cargo.toml
 ```
 
