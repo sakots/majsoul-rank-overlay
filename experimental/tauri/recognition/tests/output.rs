@@ -64,6 +64,20 @@ fn destinations_must_be_two_distinct_absolute_files() -> io::Result<()> {
 }
 
 #[test]
+fn missing_destinations_are_created_empty_and_existing_ones_kept() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let three = folder.path().join("obs/rank-3.txt");
+    let four = folder.path().join("rank-4.txt");
+    fs::write(&four, "四麻 雀傑1 673/1200")?;
+    let targets = Destinations::new(three.clone(), four.clone()).map_err(io::Error::other)?;
+    targets.create_missing()?;
+    targets.create_missing()?;
+    assert_eq!(fs::read(&three)?, b"");
+    assert_eq!(fs::read(&four)?, "四麻 雀傑1 673/1200".as_bytes());
+    Ok(())
+}
+
+#[test]
 fn correction_rewrites_only_the_chosen_destination() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let three = folder.path().join("three/obs.txt");
