@@ -1,11 +1,18 @@
+mod live;
+
 use std::{
+    env,
+    ffi::OsString,
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
-use serde::Serialize;
-use tauri::{State, ipc::Response};
+use image::{ExtendedColorType, RgbImage, codecs::jpeg::JpegEncoder};
+use live::{CAPTURE_CLOSED, Recognition, Sampler};
+use majsoul_recognition::{MatchMode, output::ObsOutput};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State, ipc::Response};
 use windows_capture::{
     capture::{CaptureControl, Context, GraphicsCaptureApiHandler},
     frame::Frame,
@@ -19,6 +26,59 @@ use windows_capture::{
 
 type CaptureError = Box<dyn std::error::Error + Send + Sync>;
 type LatestFrame = Arc<Mutex<Option<Vec<u8>>>>;
+const NO_CAPTURE: &str = "キャプチャが停止しました。";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum MatchSelection {
+    Auto,
+    Three,
+    Four,
+}
+
+impl MatchSelection {
+    fn manual_mode(self) -> Option<MatchMode> {
+        match self {
+            Self::Auto => None,
+            Self::Three => Some(MatchMode::ThreePlayer),
+            Self::Four => Some(MatchMode::FourPlayer),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct OutputPaths {
+    three: String,
+    four: String,
+    tesseract: String,
+}
+
+fn obs_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("OBSの出力先を取得できません: {error}"))?
+        .join("obs"))
+}
+
+fn default_tesseract() -> OsString {
+    if let Some(path) = env::var_os("TESSERACT_PATH").filter(|path| !path.is_empty()) {
+        return path;
+    }
+    for (variable, subdirectory) in [
+        ("ProgramFiles", "Tesseract-OCR"),
+        ("ProgramFiles(x86)", "Tesseract-OCR"),
+        ("LOCALAPPDATA", "Programs/Tesseract-OCR"),
+    ] {
+        if let Some(base) = env::var_os(variable).filter(|base| !base.is_empty()) {
+            let path = PathBuf::from(base).join(subdirectory).join("tesseract.exe");
+            if path.is_file() {
+                return path.into_os_string();
+            }
+        }
+    }
+    "tesseract".into()
+}
 
 #[derive(Serialize)]
 struct WindowEntry {
@@ -42,23 +102,45 @@ fn windows() -> Result<Vec<(WindowEntry, Window)>, String> {
     Ok(entries)
 }
 
+struct CaptureFlags {
+    latest: LatestFrame,
+    sampler: Sampler,
+}
+
 struct Preview {
     latest: LatestFrame,
-    last_frame: Option<Instant>,
-    unpadded: Vec<u8>,
-    rgb: Vec<u8>,
+    sampler: Option<Sampler>,
+    last_preview: Option<Instant>,
+    preview_rgb: Vec<u8>,
+}
+
+fn copy_rgb(
+    rgb: &mut Vec<u8>,
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    pitch: usize,
+    step: usize,
+) {
+    rgb.clear();
+    rgb.reserve_exact(width.div_ceil(step) * height.div_ceil(step) * 3);
+    for row in rgba.chunks_exact(pitch).take(height).step_by(step) {
+        for pixel in row[..width * 4].chunks_exact(4).step_by(step) {
+            rgb.extend_from_slice(&pixel[..3]);
+        }
+    }
 }
 
 impl GraphicsCaptureApiHandler for Preview {
-    type Flags = LatestFrame;
+    type Flags = CaptureFlags;
     type Error = CaptureError;
 
     fn new(context: Context<Self::Flags>) -> Result<Self, Self::Error> {
         Ok(Self {
-            latest: context.flags,
-            last_frame: None,
-            unpadded: Vec::new(),
-            rgb: Vec::new(),
+            latest: context.flags.latest,
+            sampler: Some(context.flags.sampler),
+            last_preview: None,
+            preview_rgb: Vec::new(),
         })
     }
 
@@ -67,40 +149,62 @@ impl GraphicsCaptureApiHandler for Preview {
         frame: &mut Frame,
         _: InternalCaptureControl,
     ) -> Result<(), Self::Error> {
-        let now = Instant::now();
-        if self
-            .last_frame
-            .is_some_and(|last| now.duration_since(last) < Duration::from_millis(200))
-        {
-            return Ok(());
-        }
         let (width, height) = (frame.width() as usize, frame.height() as usize);
         if width == 0 || height == 0 {
             return Ok(());
         }
-        self.last_frame = Some(now);
 
-        let step = width.div_ceil(960).max(height.div_ceil(540));
-        let pixels = frame.buffer()?;
-        let rgba = pixels.as_nopadding_buffer(&mut self.unpadded);
-        self.rgb.clear();
-        for y in (0..height).step_by(step) {
-            for x in (0..width).step_by(step) {
-                let offset = (y * width + x) * 4;
-                self.rgb.extend_from_slice(&rgba[offset..offset + 3]);
-            }
+        let now = Instant::now();
+        let preview_due = self
+            .last_preview
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(200));
+        let sample_buffer = self
+            .sampler
+            .as_ref()
+            .and_then(|sampler| sampler.buffer(now));
+        if !preview_due && sample_buffer.is_none() {
+            return Ok(());
         }
-        let mut jpeg = Vec::new();
-        JpegEncoder::new_with_quality(&mut jpeg, 75).encode(
-            &self.rgb,
-            width.div_ceil(step) as u32,
-            height.div_ceil(step) as u32,
-            ExtendedColorType::Rgb8,
-        )?;
-        *self
-            .latest
-            .lock()
-            .map_err(|_| "プレビューを更新できません。")? = Some(jpeg);
+
+        let mut pixels = frame.buffer()?;
+        let pitch = pixels.row_pitch() as usize;
+        let rgba = pixels.as_raw_buffer();
+        let sample = sample_buffer.map(|mut rgb| {
+            copy_rgb(&mut rgb, rgba, width, height, pitch, 1);
+            RgbImage::from_raw(width as u32, height as u32, rgb)
+                .expect("RGB sample matches the captured frame dimensions")
+        });
+
+        if preview_due {
+            let step = width.div_ceil(960).max(height.div_ceil(540));
+            let rgb = if let Some(sample) = sample.as_ref().filter(|_| step == 1) {
+                sample.as_raw()
+            } else {
+                copy_rgb(&mut self.preview_rgb, rgba, width, height, pitch, step);
+                &self.preview_rgb
+            };
+            let mut jpeg = Vec::new();
+            JpegEncoder::new_with_quality(&mut jpeg, 75).encode(
+                rgb,
+                width.div_ceil(step) as u32,
+                height.div_ceil(step) as u32,
+                ExtendedColorType::Rgb8,
+            )?;
+            *self
+                .latest
+                .lock()
+                .map_err(|_| "プレビューを更新できません。")? = Some(jpeg);
+            self.last_preview = Some(now);
+        }
+
+        if let (Some(sampler), Some(sample)) = (&mut self.sampler, sample) {
+            sampler.submit(sample, now);
+        }
+        Ok(())
+    }
+
+    fn on_closed(&mut self) -> Result<(), Self::Error> {
+        self.sampler = None;
         Ok(())
     }
 }
@@ -108,19 +212,22 @@ impl GraphicsCaptureApiHandler for Preview {
 struct Session {
     capture: CaptureControl<Preview, CaptureError>,
     latest: LatestFrame,
+    recognition: Arc<Recognition>,
 }
 
 type CaptureState = Mutex<Option<Session>>;
 
 fn stop(session: Option<Session>) -> Result<(), String> {
-    if let Some(session) = session {
-        if session.capture.is_finished() {
-            session.capture.wait().map_err(|e| e.to_string())?;
-        } else {
-            session.capture.stop().map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
+    let Some(session) = session else {
+        return Ok(());
+    };
+    let recognition = session.recognition.stop();
+    let capture = if session.capture.is_finished() {
+        session.capture.wait()
+    } else {
+        session.capture.stop()
+    };
+    capture.map_err(|error| error.to_string()).and(recognition)
 }
 
 #[tauri::command]
@@ -129,7 +236,23 @@ async fn list_windows() -> Result<Vec<WindowEntry>, String> {
 }
 
 #[tauri::command]
-async fn start_capture(id: String, state: State<'_, CaptureState>) -> Result<(), String> {
+async fn output_paths(app: AppHandle) -> Result<OutputPaths, String> {
+    let directory = obs_dir(&app)?;
+    Ok(OutputPaths {
+        three: directory.join("rank-3.txt").to_string_lossy().into_owned(),
+        four: directory.join("rank-4.txt").to_string_lossy().into_owned(),
+        tesseract: default_tesseract().to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+async fn start_capture(
+    id: String,
+    tesseract: String,
+    mode: MatchSelection,
+    app: AppHandle,
+    state: State<'_, CaptureState>,
+) -> Result<(), String> {
     let mut current = state
         .lock()
         .map_err(|_| "キャプチャの状態を取得できません。")?;
@@ -138,6 +261,17 @@ async fn start_capture(id: String, state: State<'_, CaptureState>) -> Result<(),
         .into_iter()
         .find(|(entry, _)| entry.id == id)
         .ok_or("対象ウィンドウが見つかりません。一覧を更新してください。")?;
+    let output = ObsOutput::new(obs_dir(&app)?, mode.manual_mode());
+    let templates = app
+        .path()
+        .resource_dir()
+        .map(|dir| dir.join("templates"))
+        .map_err(|error| format!("認識用テンプレートの場所を取得できません: {error}"));
+    let tesseract = match tesseract.trim() {
+        "" => default_tesseract(),
+        path => path.into(),
+    };
+    let (sampler, worker) = live::channel();
     let latest = LatestFrame::default();
     let settings = Settings::new(
         window,
@@ -147,10 +281,19 @@ async fn start_capture(id: String, state: State<'_, CaptureState>) -> Result<(),
         MinimumUpdateIntervalSettings::Default,
         DirtyRegionSettings::Default,
         ColorFormat::Rgba8,
-        Arc::clone(&latest),
+        CaptureFlags {
+            latest: Arc::clone(&latest),
+            sampler,
+        },
     );
-    let capture = Preview::start_free_threaded(settings).map_err(|e| e.to_string())?;
-    *current = Some(Session { capture, latest });
+    let capture = Preview::start_free_threaded(settings).map_err(|error| error.to_string())?;
+    let recognition =
+        Recognition::start(worker, capture.halt_handle(), templates, tesseract, output);
+    *current = Some(Session {
+        capture,
+        latest,
+        recognition,
+    });
     Ok(())
 }
 
@@ -163,6 +306,33 @@ async fn stop_capture(state: State<'_, CaptureState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn set_match_mode(
+    mode: MatchSelection,
+    state: State<'_, CaptureState>,
+) -> Result<(), String> {
+    let current = state
+        .lock()
+        .map_err(|_| "キャプチャの状態を取得できません。")?;
+    let session = current.as_ref().ok_or(NO_CAPTURE)?;
+    if session.capture.is_finished() {
+        return Err(CAPTURE_CLOSED.into());
+    }
+    session.recognition.set_mode(mode.manual_mode())
+}
+
+#[tauri::command]
+async fn recognition_status(state: State<'_, CaptureState>) -> Result<String, String> {
+    let current = state
+        .lock()
+        .map_err(|_| "キャプチャの状態を取得できません。")?;
+    let session = current.as_ref().ok_or(NO_CAPTURE)?;
+    if session.capture.is_finished() {
+        return Err(CAPTURE_CLOSED.into());
+    }
+    session.recognition.status()
+}
+
+#[tauri::command]
 async fn preview_frame(state: State<'_, CaptureState>) -> Result<Response, String> {
     let mut current = state
         .lock()
@@ -172,11 +342,9 @@ async fn preview_frame(state: State<'_, CaptureState>) -> Result<Response, Strin
         .is_some_and(|session| session.capture.is_finished())
     {
         stop(current.take())?;
-        return Err("キャプチャ対象が閉じました。".into());
+        return Err(CAPTURE_CLOSED.into());
     }
-    let Some(session) = current.as_ref() else {
-        return Err("キャプチャが停止しました。".into());
-    };
+    let session = current.as_ref().ok_or(NO_CAPTURE)?;
     let bytes = session
         .latest
         .lock()
@@ -191,8 +359,11 @@ fn main() {
         .manage(CaptureState::default())
         .invoke_handler(tauri::generate_handler![
             list_windows,
+            output_paths,
             start_capture,
             stop_capture,
+            set_match_mode,
+            recognition_status,
             preview_frame
         ])
         .run(tauri::generate_context!())

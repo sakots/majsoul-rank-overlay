@@ -1,6 +1,7 @@
 use std::{
-    env,
+    env, fs,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use image::{Rgb, RgbImage, imageops};
@@ -8,6 +9,7 @@ use majsoul_recognition::{
     FrameReading,
     MatchMode::{FourPlayer, ThreePlayer},
     RankResult, Recognizer, Result,
+    output::ObsOutput,
 };
 
 fn images() -> PathBuf {
@@ -148,6 +150,64 @@ fn existing_results() -> Result<()> {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn real_frames_update_only_the_corresponding_obs_files() -> Result<()> {
+    let recognizer = recognizer()?;
+    let folder = tempfile::tempdir()?;
+    let mut output = ObsOutput::new(folder.path().to_path_buf(), None);
+    let read_live = |file: &str| -> Result<_> {
+        let frame = image::open(images().join(file))?.into_rgb8();
+        recognizer.read_live(&frame)
+    };
+    let mut seconds = 0;
+    for (playing, result, mode, file, expected) in [
+        (
+            "captures/3players/in-play/east-1b.png",
+            "captures/3players/result-expert-2-286.png",
+            ThreePlayer,
+            "rank-3.txt",
+            "三麻 雀傑2 286/1400",
+        ),
+        (
+            "captures/4players/in-play/east-1a-ok.png",
+            "captures/4players/result-master-1-326.png",
+            FourPlayer,
+            "rank-4.txt",
+            "四麻 雀豪1 326/2800",
+        ),
+    ] {
+        let playing = read_live(playing)?;
+        let result = read_live(result)?;
+        assert_eq!(playing.label_mode, Some(mode));
+        assert!(!playing.is_result_screen);
+        assert_eq!(result.label_mode, None);
+        let target = folder.path().join(file);
+        for reading in [playing, playing, result] {
+            assert_eq!(
+                output.observe(Some(reading), Duration::from_secs(seconds))?,
+                None
+            );
+            assert!(!target.exists());
+            seconds += 1;
+        }
+        assert_eq!(
+            output.observe(Some(result), Duration::from_secs(seconds))?,
+            Some(target.clone())
+        );
+        assert_eq!(fs::read_to_string(&target)?, expected);
+        if mode == ThreePlayer {
+            assert!(!folder.path().join("rank-4.txt").exists());
+        } else {
+            assert_eq!(
+                fs::read_to_string(folder.path().join("rank-3.txt"))?,
+                "三麻 雀傑2 286/1400"
+            );
+        }
+        seconds += 1;
+    }
     Ok(())
 }
 

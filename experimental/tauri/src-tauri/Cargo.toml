@@ -11,4 +11,5 @@ tauri-build = "2"
 tauri = "2"
 serde = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+majsoul-recognition = { path = "../recognition" }
 windows-capture = "2.0.1"

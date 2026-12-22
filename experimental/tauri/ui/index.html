@@ -10,12 +10,31 @@
 <body>
   <main>
     <h1>雀魂段位メーター（Tauri開発版）</h1>
-    <p>キャプチャするウィンドウを選択してください。この開発版はOBS用のファイルを更新しません。</p>
+    <p>雀魂のウィンドウを選択してください。現行版とは別のファイルに出力します。</p>
+    <div class="capture-settings">
+      <label>Tesseract <input id="tesseract" type="text" spellcheck="false"></label>
+      <label>対局種別
+        <select id="match-mode">
+          <option value="auto">自動</option>
+          <option value="three">三麻</option>
+          <option value="four">四麻</option>
+        </select>
+      </label>
+    </div>
+    <details id="obs-paths" hidden>
+      <summary>OBS用ファイルの場所</summary>
+      <dl>
+        <dt>三麻</dt><dd id="three-path"></dd>
+        <dt>四麻</dt><dd id="four-path"></dd>
+      </dl>
+      <p>ファイルは最初に結果が確定したときに作成されます。</p>
+    </details>
     <div class="actions">
       <button id="refresh">一覧を更新</button>
       <button id="stop" disabled>停止</button>
     </div>
     <p id="status" role="status">一覧を読み込んでいます。</p>
+    <p id="recognition-status" role="status"></p>
     <ul id="windows" aria-label="キャプチャ対象"></ul>
     <section aria-labelledby="preview-label">
       <h2 id="preview-label">プレビュー</h2>

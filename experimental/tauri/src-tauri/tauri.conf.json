@@ -9,5 +9,9 @@
     "windows": [{ "title": "雀魂段位メーター（Tauri開発版）", "width": 920, "height": 640, "minWidth": 380, "minHeight": 440 }],
     "security": { "csp": "default-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost" }
   },
-  "bundle": { "active": false, "icon": ["../../../src/RankOverlay.Windows/Assets/App.ico"] }
+  "bundle": {
+    "active": false,
+    "icon": ["../../../src/RankOverlay.Windows/Assets/App.ico"],
+    "resources": { "../../../images/templates": "templates/" }
+  }
 }

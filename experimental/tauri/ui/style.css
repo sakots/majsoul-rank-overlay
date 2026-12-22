@@ -4,7 +4,13 @@ main { padding: 1rem; }
 h1 { font-size: 1.4rem; }
 h2 { font-size: 1.15rem; }
 .actions { display: flex; gap: .6rem; }
-button { font: inherit; padding: .45rem .75rem; }
+button, input, select { font: inherit; padding: .45rem .75rem; }
+.capture-settings { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-block: 1rem; }
+.capture-settings label { display: flex; align-items: center; gap: .5rem; }
+.capture-settings label:first-child { flex: 1 1 22rem; }
+#tesseract { flex: 1; min-width: 0; }
+#obs-paths { margin-block: .75rem; overflow-wrap: anywhere; }
+#obs-paths dd { margin-inline-start: 1rem; }
 #windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; list-style: none; padding: 0; max-height: 11rem; overflow: auto; }
 #windows button { width: 100%; min-height: 3rem; text-align: left; overflow-wrap: anywhere; }
 .preview { background: #181818; aspect-ratio: 16 / 9; max-height: 55vh; display: grid; place-items: center; }

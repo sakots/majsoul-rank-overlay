@@ -5,12 +5,16 @@ const status = document.querySelector("#status");
 const preview = document.querySelector("#preview");
 const refreshButton = document.querySelector("#refresh");
 const stopButton = document.querySelector("#stop");
+const tesseract = document.querySelector("#tesseract");
+const matchMode = document.querySelector("#match-mode");
+const recognitionStatus = document.querySelector("#recognition-status");
 let session = null;
 let previewUrl;
 let busy = false;
 
 function clearPreview() {
   session = null;
+  recognitionStatus.textContent = "";
   preview.hidden = true;
   preview.removeAttribute("src");
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -20,13 +24,15 @@ function clearPreview() {
 async function run(action) {
   if (busy) return;
   busy = true;
-  refreshButton.disabled = stopButton.disabled = true;
+  refreshButton.disabled = stopButton.disabled = tesseract.disabled = matchMode.disabled = true;
   try { await action(); }
   catch (error) { status.textContent = String(error); }
   finally {
     busy = false;
     refreshButton.disabled = false;
     stopButton.disabled = session === null;
+    tesseract.disabled = session !== null;
+    matchMode.disabled = false;
   }
 }
 
@@ -40,8 +46,8 @@ async function refresh() {
     button.addEventListener("click", () => run(async () => {
       clearPreview();
       status.textContent = `キャプチャを開始しています: ${window.title}`;
-      await invoke("start_capture", { id: window.id });
-      session = { ...window };
+      await invoke("start_capture", { id: window.id, tesseract: tesseract.value, mode: matchMode.value });
+      session = { ...window, mode: matchMode.value };
       poll(session);
     }));
     item.append(button);
@@ -63,11 +69,15 @@ async function poll(target) {
       if (previous) URL.revokeObjectURL(previous);
       status.textContent = `キャプチャ中: ${target.title}`;
     }
+    const message = await invoke("recognition_status").catch(String);
+    if (session !== target) return;
+    if (recognitionStatus.textContent !== message) recognitionStatus.textContent = message;
     setTimeout(() => poll(target), 200);
   } catch (error) {
     if (session !== target) return;
     clearPreview();
     stopButton.disabled = true;
+    if (!busy) tesseract.disabled = false;
     status.textContent = String(error);
   }
 }
@@ -79,8 +89,29 @@ if (invoke) {
     await invoke("stop_capture");
     status.textContent = "キャプチャを停止しました。";
   }));
-  run(refresh);
+  matchMode.addEventListener("change", () => {
+    const target = session;
+    if (target === null) return;
+    run(async () => {
+      const mode = matchMode.value;
+      try {
+        await invoke("set_match_mode", { mode });
+        if (session === target) target.mode = mode;
+      } catch (error) {
+        if (session === target) matchMode.value = target.mode;
+        throw error;
+      }
+    });
+  });
+  run(async () => {
+    const paths = await invoke("output_paths");
+    tesseract.value = paths.tesseract;
+    document.querySelector("#three-path").textContent = paths.three;
+    document.querySelector("#four-path").textContent = paths.four;
+    document.querySelector("#obs-paths").hidden = false;
+    await refresh();
+  });
 } else {
-  refreshButton.disabled = true;
+  refreshButton.disabled = tesseract.disabled = matchMode.disabled = true;
   status.textContent = "キャプチャには Windows 上で起動した Tauri 開発版が必要です。";
 }

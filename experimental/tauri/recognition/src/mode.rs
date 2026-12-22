@@ -35,13 +35,23 @@ impl ModeLabels {
         })
     }
 
-    pub fn read(&self, frame: &RgbImage, geometry: Geometry) -> Option<MatchMode> {
+    pub fn read(
+        &self,
+        frame: &RgbImage,
+        geometry: Geometry,
+        result_screen: bool,
+    ) -> Option<MatchMode> {
+        // The table UI is dimmed to roughly 30% on the result screen.
+        let (red, red_green, green_blue) = if result_screen {
+            (44, 4, 8)
+        } else {
+            (145, 14, 25)
+        };
         let mut samples = [0_u128; SAMPLE_HEIGHT];
         for (y, row) in samples.iter_mut().enumerate() {
             for x in 0..SAMPLE_WIDTH {
                 let pixel = geometry.sample(frame, (LEFT + x) as f64, (TOP + y) as f64)?;
-                // The table UI is dimmed to roughly 30% on the result screen.
-                if is_gold(pixel, 44, 4, 8) {
+                if is_gold(pixel, red, red_green, green_blue) {
                     *row |= 1 << x;
                 }
             }

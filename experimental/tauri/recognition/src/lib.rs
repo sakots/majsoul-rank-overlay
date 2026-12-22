@@ -2,12 +2,10 @@ mod badge;
 mod geometry;
 mod mode;
 mod ocr;
+pub mod output;
 mod screen;
 
-use std::{
-    ffi::{OsStr, OsString},
-    path::Path,
-};
+use std::{ffi::OsString, path::Path};
 
 use image::RgbImage;
 
@@ -36,6 +34,14 @@ pub struct FrameReading {
     pub match_mode: Option<MatchMode>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LiveReading {
+    pub is_result_screen: bool,
+    pub rank: Option<RankResult>,
+    pub label_mode: Option<MatchMode>,
+    pub badge_mode: Option<MatchMode>,
+}
+
 pub struct Recognizer {
     tesseract: OsString,
     screen: ScreenTemplate,
@@ -61,21 +67,36 @@ impl Recognizer {
     }
 
     pub fn read(&self, frame: &RgbImage) -> Result<FrameReading> {
+        let reading = self.read_live(frame)?;
+        Ok(FrameReading {
+            is_result_screen: reading.is_result_screen,
+            rank: reading.rank,
+            match_mode: if reading.is_result_screen {
+                reading.label_mode.or(reading.badge_mode)
+            } else {
+                None
+            },
+        })
+    }
+
+    /// Retain the source of each mode hint so live output can prefer in-play and result labels.
+    pub fn read_live(&self, frame: &RgbImage) -> Result<LiveReading> {
         if frame.width() == 0 || frame.height() == 0 {
-            return Ok(FrameReading::default());
+            return Ok(LiveReading::default());
         }
         let capture_geometry = Geometry::detect(frame);
-        let Some(aligned) = self.screen.align(frame, capture_geometry) else {
-            return Ok(FrameReading::default());
+        let aligned = self.screen.align(frame, capture_geometry);
+        let mut reading = LiveReading {
+            is_result_screen: aligned.is_some(),
+            label_mode: self.labels.read(frame, capture_geometry, aligned.is_some()),
+            ..LiveReading::default()
         };
-        let mut reading = FrameReading {
-            is_result_screen: true,
-            rank: None,
-            match_mode: self.labels.read(frame, capture_geometry),
+        let Some(aligned) = aligned else {
+            return Ok(reading);
         };
         if let Some(badge) = self.badges.read(frame, aligned)
             && let Some(points) =
-                ocr::read(OsStr::new(&self.tesseract), frame, aligned, badge.limit)?
+                ocr::read(self.tesseract.as_os_str(), frame, aligned, badge.limit)?
         {
             reading.rank = Some(RankResult {
                 tier: badge.tier,
@@ -83,7 +104,7 @@ impl Recognizer {
                 points,
                 limit: badge.limit,
             });
-            reading.match_mode = reading.match_mode.or(badge.mode);
+            reading.badge_mode = badge.mode;
         }
         Ok(reading)
     }
