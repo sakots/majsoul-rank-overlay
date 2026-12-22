@@ -9,6 +9,7 @@ const saveCaptureButton = document.querySelector("#save-capture");
 const settingsForm = document.querySelector("#settings");
 const settingsFields = settingsForm.querySelector("fieldset");
 const tesseract = document.querySelector("#tesseract");
+const installTesseractButton = document.querySelector("#install-tesseract");
 const threePath = document.querySelector("#three-path");
 const fourPath = document.querySelector("#four-path");
 const matchMode = document.querySelector("#match-mode");
@@ -193,6 +194,11 @@ if (invoke) {
       matchMode.value = saved.mode;
       throw error;
     }
+  }));
+  installTesseractButton.addEventListener("click", () => run(async () => {
+    status.textContent = "Tesseractを確認しています。未導入ならWinGetのインストール画面に従ってください。";
+    tesseract.value = await invoke("install_tesseract", { tesseract: tesseract.value });
+    status.textContent = "Tesseractと英語データを確認しました。「設定を保存」を押してください。";
   }));
   correctionForm.addEventListener("submit", (event) => {
     event.preventDefault();

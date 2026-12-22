@@ -18,7 +18,10 @@
         <label>三麻の出力先 <input id="three-path" name="three" type="text" spellcheck="false" required></label>
         <label>四麻の出力先 <input id="four-path" name="four" type="text" spellcheck="false" required></label>
         <p>OBSのテキストソースにはこのファイルを指定します。まだないファイルは起動時と設定の保存時に空で作成されます。</p>
-        <button id="save-settings" type="submit">設定を保存</button>
+        <div class="actions">
+          <button id="save-settings" type="submit">設定を保存</button>
+          <button id="install-tesseract" type="button">Tesseractを導入</button>
+        </div>
       </fieldset>
     </form>
     <div class="capture-settings">
