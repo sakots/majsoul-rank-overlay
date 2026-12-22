@@ -6,16 +6,16 @@ using SixLabors.ImageSharp.Processing;
 string images = Path.Combine(AppContext.BaseDirectory, "images");
 string templates = Path.Combine(images, "templates");
 var recognizer = new ResultRecognizer(Environment.GetEnvironmentVariable("TESSERACT_PATH") ?? "tesseract", templates);
-const string fourResultCapture = "captures/4players/result-expert-1-673";
-const string threeResultCapture = "captures/3players/result-expert-2-238";
+const string fourResultCapture = "captures/4players/result/result-expert-1-673";
+const string threeResultCapture = "captures/3players/result/result-expert-2-238";
 const string friendlyCapture = "captures/4players/in-play-friendly";
 
 await ExpectScreenshot("templates/result-screen", new("雀傑1", 732, 1200), [100]);
-await ExpectScreenshot("captures/3players/result-expert-2-310", new("雀傑2", 310, 1400), [100]);
+await ExpectScreenshot("captures/3players/result/result-expert-2-310", new("雀傑2", 310, 1400), [100]);
 await ExpectScreenshot(fourResultCapture, new("雀傑1", 673, 1200), [50, 75, 100, 125, 150]);
 await ExpectScreenshot(threeResultCapture, new("雀傑2", 238, 1400), [50, 75, 100, 125, 150]);
-await ExpectScreenshot("captures/4players/result-adept-2-774", new("雀士2", 774, 800), [75, 100]);
-await ExpectScreenshot("captures/4players/result-adept-3-500", new("雀士3", 500, 1000), [75, 100]);
+await ExpectScreenshot("captures/4players/result/result-adept-2-774", new("雀士2", 774, 800), [75, 100]);
+await ExpectScreenshot("captures/4players/result/result-adept-3-500", new("雀士3", 500, 1000), [75, 100]);
 
 var withoutOcr = new ResultRecognizer(Path.Combine(AppContext.BaseDirectory, "missing-tesseract"), templates);
 using var game = Load(friendlyCapture);
@@ -105,7 +105,7 @@ using (var noTitle = four.Clone())
     Expect("offset confirm button alone does not identify a result", default, await withoutOcr.ReadAsync(offset));
 }
 
-using (var wideWithoutConfirm = Load("captures/3players/result-saint-3-4500"))
+using (var wideWithoutConfirm = Load("captures/3players/result/result-saint-3-4500"))
 {
     Fill(wideWithoutConfirm, new Rectangle(1595, 826, 230, 85), default);
     Expect("ultrawide result without confirm button", default, await withoutOcr.ReadAsync(wideWithoutConfirm));
@@ -173,7 +173,7 @@ foreach (var (name, threePlayer) in new[]
 
 ExpectMode("mode hidden on three-player result", null, three, resultScreen: true);
 ExpectMode("mode hidden on four-player result", null, four, resultScreen: true);
-using (var dimmedResult = Load("captures/3players/result-adept-2-327"))
+using (var dimmedResult = Load("captures/3players/result/result-adept-2-327"))
 {
     ExpectMode("visible three-player label on result", true, dimmedResult, resultScreen: true);
     Expect("visible-label result rank and points", new(true, new("雀士2", 327, 800)), await recognizer.ReadAsync(dimmedResult));
@@ -190,11 +190,11 @@ async Task ExpectBadgeFallback()
     {
         foreach (var (name, threePlayer, text) in new[]
         {
-            ("captures/3players/result-saint-3-4500", true, "三麻 雀聖3 4500/9000"),
-            ("captures/3players/result-expert-2-286", true, "三麻 雀傑2 286/1400"),
+            ("captures/3players/result/result-saint-3-4500", true, "三麻 雀聖3 4500/9000"),
+            ("captures/3players/result/result-expert-2-286", true, "三麻 雀傑2 286/1400"),
             ("templates/result-screen", false, "四麻 雀傑1 732/1200"),
-            ("captures/3players/result-adept-2-327", true, "三麻 雀士2 327/800"),
-            ("captures/4players/result-adept-2-774", false, "四麻 雀士2 774/800")
+            ("captures/3players/result/result-adept-2-327", true, "三麻 雀士2 327/800"),
+            ("captures/4players/result/result-adept-2-774", false, "四麻 雀士2 774/800")
         })
         {
             using var frame = Load(name);
@@ -218,7 +218,7 @@ async Task ExpectBadgeFallback()
 async Task ExpectThreePlayerUpdateThroughAnimation()
 {
     using var inPlay = Load("captures/3players/in-play/east-1b");
-    using var resultScreen = Load("captures/3players/result-expert-2-286");
+    using var resultScreen = Load("captures/3players/result/result-expert-2-286");
     var inPlayMode = ExpectMode("three-player match before result", true, inPlay);
     var resultMode = ExpectMode("three-player label hidden by the result animation", null, resultScreen, resultScreen: true);
     var playing = await withoutOcr.ReadAsync(inPlay);
@@ -250,7 +250,7 @@ async Task ExpectThreePlayerUpdateThroughAnimation()
 async Task ExpectFourPlayerUpdate()
 {
     using var inPlay = Load("captures/4players/in-play/east-1a-ok");
-    using var resultScreen = Load("captures/4players/result-expert-1-503");
+    using var resultScreen = Load("captures/4players/result/result-expert-1-503");
     var inPlayMode = ExpectMode("four-player match before result", false, inPlay);
     var resultMode = ExpectMode("four-player label during result animation", false, resultScreen, resultScreen: true);
     var playing = await withoutOcr.ReadAsync(inPlay);
@@ -285,7 +285,7 @@ bool? ExpectMode(string name, bool? expected, Image<Rgb24> frame, bool resultScr
     return actual;
 }
 
-using (var novice = Load("captures/4players/result-novice-2-promotion"))
+using (var novice = Load("captures/4players/result/result-novice-2-promotion"))
 {
     var noviceTwo = new FrameReading(true, new RankResult("初心2", 0, 80));
     Expect("novice promotion with zero points", noviceTwo, await recognizer.ReadAsync(novice));
