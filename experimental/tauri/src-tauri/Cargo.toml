@@ -4,6 +4,9 @@ version = "0.0.1"
 edition = "2024"
 publish = false
 
+[profile.release]
+strip = true
+
 # `cargo tauri dev` rewrites the `tauri` features from tauri.conf.json and
 # would drop `tray-icon`, because the tray is built in code instead.
 [features]

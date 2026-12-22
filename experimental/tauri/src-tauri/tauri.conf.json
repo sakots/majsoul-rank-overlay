@@ -10,8 +10,12 @@
     "security": { "csp": "default-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost" }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
     "icon": ["../../../src/RankOverlay.Windows/Assets/App.ico"],
-    "resources": { "../../../images/templates": "templates/" }
+    "resources": { "../../../images/templates": "templates/" },
+    "windows": {
+      "nsis": { "installMode": "currentUser", "languages": ["Japanese"] }
+    }
   }
 }

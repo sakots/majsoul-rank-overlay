@@ -1,3 +1,6 @@
+// Release builds run without a console window; `cargo tauri dev` keeps it for logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod live;
 mod settings;
 mod tesseract;
