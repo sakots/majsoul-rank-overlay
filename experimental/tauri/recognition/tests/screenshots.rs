@@ -131,6 +131,23 @@ fn existing_results() -> Result<()> {
             326,
             2800,
         ),
+        (
+            "captures/3players/result-master-2-1600.png",
+            ThreePlayer,
+            "雀豪",
+            2,
+            1600,
+            3200,
+        ),
+        // Short ultrawide frame: thin badge outlines need Lanczos3 upscaling.
+        (
+            "captures/4players/result-expert-3-1000.png",
+            FourPlayer,
+            "雀傑",
+            3,
+            1000,
+            2000,
+        ),
     ];
     let mut failures = Vec::new();
     for (file, mode, tier, stars, points, limit) in cases {
