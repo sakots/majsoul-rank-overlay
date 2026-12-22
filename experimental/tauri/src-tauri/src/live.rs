@@ -195,6 +195,16 @@ impl Recognition {
         Ok(())
     }
 
+    /// `None` when recognition already stopped; the caller writes directly.
+    pub fn correct(&self, mode: MatchMode, text: &str) -> Option<std::io::Result<PathBuf>> {
+        let mut active = self.active().ok()?;
+        let written = active.output.correct(mode, text);
+        if let Ok(path) = &written {
+            active.status = Status::Published(path.clone());
+        }
+        Some(written)
+    }
+
     fn update_status(&self, status: Status) -> bool {
         let Ok(mut active) = self.active() else {
             return false;

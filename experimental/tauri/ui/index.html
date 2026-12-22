@@ -11,8 +11,17 @@
   <main>
     <h1>雀魂段位メーター（Tauri開発版）</h1>
     <p>雀魂のウィンドウを選択してください。現行版とは別のファイルに出力します。</p>
+    <form id="settings" class="settings">
+      <fieldset>
+        <legend>設定</legend>
+        <label>Tesseract <input id="tesseract" name="tesseract" type="text" spellcheck="false"></label>
+        <label>三麻の出力先 <input id="three-path" name="three" type="text" spellcheck="false" required></label>
+        <label>四麻の出力先 <input id="four-path" name="four" type="text" spellcheck="false" required></label>
+        <p>OBSのテキストソースにはこのファイルを指定します。ファイルは最初の結果確定時か手動修正時に作成されます。</p>
+        <button id="save-settings" type="submit">設定を保存</button>
+      </fieldset>
+    </form>
     <div class="capture-settings">
-      <label>Tesseract <input id="tesseract" type="text" spellcheck="false"></label>
       <label>対局種別
         <select id="match-mode">
           <option value="auto">自動</option>
@@ -21,14 +30,17 @@
         </select>
       </label>
     </div>
-    <details id="obs-paths" hidden>
-      <summary>OBS用ファイルの場所</summary>
-      <dl>
-        <dt>三麻</dt><dd id="three-path"></dd>
-        <dt>四麻</dt><dd id="four-path"></dd>
-      </dl>
-      <p>ファイルは最初に結果が確定したときに作成されます。</p>
-    </details>
+    <form id="correction" class="correction">
+      <fieldset>
+        <legend>手動修正</legend>
+        <select id="correction-mode" aria-label="修正する対局種別">
+          <option value="three">三麻</option>
+          <option value="four">四麻</option>
+        </select>
+        <input id="correction-text" type="text" placeholder="雀傑1 673/1200" aria-label="段位とポイント" required>
+        <button id="correct" type="submit">修正を保存</button>
+      </fieldset>
+    </form>
     <div class="actions">
       <button id="refresh">一覧を更新</button>
       <button id="stop" disabled>停止</button>

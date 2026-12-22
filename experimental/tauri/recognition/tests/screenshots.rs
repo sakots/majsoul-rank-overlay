@@ -9,7 +9,7 @@ use majsoul_recognition::{
     FrameReading,
     MatchMode::{FourPlayer, ThreePlayer},
     RankResult, Recognizer, Result,
-    output::ObsOutput,
+    output::{Destinations, ObsOutput},
 };
 
 fn images() -> PathBuf {
@@ -157,7 +157,11 @@ fn existing_results() -> Result<()> {
 fn real_frames_update_only_the_corresponding_obs_files() -> Result<()> {
     let recognizer = recognizer()?;
     let folder = tempfile::tempdir()?;
-    let mut output = ObsOutput::new(folder.path().to_path_buf(), None);
+    let destinations = Destinations::new(
+        folder.path().join("rank-3.txt"),
+        folder.path().join("rank-4.txt"),
+    )?;
+    let mut output = ObsOutput::new(destinations, None);
     let read_live = |file: &str| -> Result<_> {
         let frame = image::open(images().join(file))?.into_rgb8();
         recognizer.read_live(&frame)

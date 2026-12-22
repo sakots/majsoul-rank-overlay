@@ -1,4 +1,5 @@
 mod live;
+mod settings;
 
 use std::{
     env,
@@ -10,8 +11,9 @@ use std::{
 
 use image::{ExtendedColorType, RgbImage, codecs::jpeg::JpegEncoder};
 use live::{CAPTURE_CLOSED, Recognition, Sampler};
-use majsoul_recognition::{MatchMode, output::ObsOutput};
-use serde::{Deserialize, Serialize};
+use majsoul_recognition::output::{self, ObsOutput};
+use serde::Serialize;
+use settings::{AppSettings, MatchSelection, SettingsStore};
 use tauri::{AppHandle, Manager, State, ipc::Response};
 use windows_capture::{
     capture::{CaptureControl, Context, GraphicsCaptureApiHandler},
@@ -28,37 +30,12 @@ type CaptureError = Box<dyn std::error::Error + Send + Sync>;
 type LatestFrame = Arc<Mutex<Option<Vec<u8>>>>;
 const NO_CAPTURE: &str = "キャプチャが停止しました。";
 
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum MatchSelection {
-    Auto,
-    Three,
-    Four,
-}
-
-impl MatchSelection {
-    fn manual_mode(self) -> Option<MatchMode> {
-        match self {
-            Self::Auto => None,
-            Self::Three => Some(MatchMode::ThreePlayer),
-            Self::Four => Some(MatchMode::FourPlayer),
-        }
-    }
-}
-
 #[derive(Serialize)]
-struct OutputPaths {
-    three: String,
-    four: String,
-    tesseract: String,
-}
-
-fn obs_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| format!("OBSの出力先を取得できません: {error}"))?
-        .join("obs"))
+#[serde(rename_all = "camelCase")]
+struct SettingsView {
+    settings: AppSettings,
+    detected_tesseract: String,
+    warning: Option<String>,
 }
 
 fn default_tesseract() -> OsString {
@@ -217,6 +194,12 @@ struct Session {
 
 type CaptureState = Mutex<Option<Session>>;
 
+fn running(current: &Option<Session>) -> Option<&Session> {
+    current
+        .as_ref()
+        .filter(|session| !session.capture.is_finished())
+}
+
 fn stop(session: Option<Session>) -> Result<(), String> {
     let Some(session) = session else {
         return Ok(());
@@ -236,22 +219,69 @@ async fn list_windows() -> Result<Vec<WindowEntry>, String> {
 }
 
 #[tauri::command]
-async fn output_paths(app: AppHandle) -> Result<OutputPaths, String> {
-    let directory = obs_dir(&app)?;
-    Ok(OutputPaths {
-        three: directory.join("rank-3.txt").to_string_lossy().into_owned(),
-        four: directory.join("rank-4.txt").to_string_lossy().into_owned(),
-        tesseract: default_tesseract().to_string_lossy().into_owned(),
+async fn load_settings(store: State<'_, SettingsStore>) -> Result<SettingsView, String> {
+    Ok(SettingsView {
+        settings: store.lock()?.clone(),
+        detected_tesseract: default_tesseract().to_string_lossy().into_owned(),
+        warning: store.load_warning().map(str::to_owned),
     })
+}
+
+#[tauri::command]
+async fn save_settings(
+    tesseract: String,
+    three: PathBuf,
+    four: PathBuf,
+    state: State<'_, CaptureState>,
+    store: State<'_, SettingsStore>,
+) -> Result<AppSettings, String> {
+    let current = state
+        .lock()
+        .map_err(|_| "キャプチャの状態を取得できません。")?;
+    if running(&current).is_some() {
+        return Err("キャプチャを停止してから設定を保存してください。".into());
+    }
+    let mut settings = store.lock()?;
+    let next = AppSettings {
+        tesseract: tesseract.trim().to_owned(),
+        mode: settings.mode,
+        three,
+        four,
+    };
+    next.destinations()?;
+    store.replace(&mut settings, next.clone())?;
+    Ok(next)
+}
+
+#[tauri::command]
+async fn correct_output(
+    mode: MatchSelection,
+    text: String,
+    state: State<'_, CaptureState>,
+    store: State<'_, SettingsStore>,
+) -> Result<String, String> {
+    let mode = mode
+        .manual_mode()
+        .ok_or("修正する対局種別を選んでください。")?;
+    let current = state
+        .lock()
+        .map_err(|_| "キャプチャの状態を取得できません。")?;
+    let written =
+        match running(&current).and_then(|session| session.recognition.correct(mode, &text)) {
+            Some(written) => written,
+            None => output::correct(&store.lock()?.destinations()?, mode, &text),
+        };
+    written
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| format!("手動修正を保存できません: {error}"))
 }
 
 #[tauri::command]
 async fn start_capture(
     id: String,
-    tesseract: String,
-    mode: MatchSelection,
     app: AppHandle,
     state: State<'_, CaptureState>,
+    store: State<'_, SettingsStore>,
 ) -> Result<(), String> {
     let mut current = state
         .lock()
@@ -261,13 +291,14 @@ async fn start_capture(
         .into_iter()
         .find(|(entry, _)| entry.id == id)
         .ok_or("対象ウィンドウが見つかりません。一覧を更新してください。")?;
-    let output = ObsOutput::new(obs_dir(&app)?, mode.manual_mode());
+    let settings = store.lock()?.clone();
+    let output = ObsOutput::new(settings.destinations()?, settings.mode.manual_mode());
     let templates = app
         .path()
         .resource_dir()
         .map(|dir| dir.join("templates"))
         .map_err(|error| format!("認識用テンプレートの場所を取得できません: {error}"));
-    let tesseract = match tesseract.trim() {
+    let tesseract = match settings.tesseract.as_str() {
         "" => default_tesseract(),
         path => path.into(),
     };
@@ -309,15 +340,21 @@ async fn stop_capture(state: State<'_, CaptureState>) -> Result<(), String> {
 async fn set_match_mode(
     mode: MatchSelection,
     state: State<'_, CaptureState>,
+    store: State<'_, SettingsStore>,
 ) -> Result<(), String> {
     let current = state
         .lock()
         .map_err(|_| "キャプチャの状態を取得できません。")?;
-    let session = current.as_ref().ok_or(NO_CAPTURE)?;
-    if session.capture.is_finished() {
-        return Err(CAPTURE_CLOSED.into());
+    let mut settings = store.lock()?;
+    let next = AppSettings {
+        mode,
+        ..settings.clone()
+    };
+    store.replace(&mut settings, next)?;
+    match running(&current) {
+        Some(session) => session.recognition.set_mode(mode.manual_mode()),
+        None => Ok(()),
     }
-    session.recognition.set_mode(mode.manual_mode())
 }
 
 #[tauri::command]
@@ -357,9 +394,16 @@ async fn preview_frame(state: State<'_, CaptureState>) -> Result<Response, Strin
 fn main() {
     tauri::Builder::default()
         .manage(CaptureState::default())
+        .setup(|app| {
+            let directory = app.path().app_local_data_dir()?;
+            app.manage(SettingsStore::load(&directory));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_windows,
-            output_paths,
+            load_settings,
+            save_settings,
+            correct_output,
             start_capture,
             stop_capture,
             set_match_mode,

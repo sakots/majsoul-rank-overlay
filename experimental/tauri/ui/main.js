@@ -5,10 +5,19 @@ const status = document.querySelector("#status");
 const preview = document.querySelector("#preview");
 const refreshButton = document.querySelector("#refresh");
 const stopButton = document.querySelector("#stop");
+const settingsForm = document.querySelector("#settings");
+const settingsFields = settingsForm.querySelector("fieldset");
 const tesseract = document.querySelector("#tesseract");
+const threePath = document.querySelector("#three-path");
+const fourPath = document.querySelector("#four-path");
 const matchMode = document.querySelector("#match-mode");
+const correctionForm = document.querySelector("#correction");
+const correctionFields = correctionForm.querySelector("fieldset");
+const correctionMode = document.querySelector("#correction-mode");
+const correctionText = document.querySelector("#correction-text");
 const recognitionStatus = document.querySelector("#recognition-status");
 let session = null;
+let saved = null;
 let previewUrl;
 let busy = false;
 
@@ -21,19 +30,39 @@ function clearPreview() {
   previewUrl = undefined;
 }
 
+function setControls(enabled) {
+  refreshButton.disabled = matchMode.disabled = correctionFields.disabled = !enabled;
+  stopButton.disabled = !enabled || session === null;
+  // Settings can only change while nothing is captured.
+  settingsFields.disabled = !enabled || session !== null;
+}
+
 async function run(action) {
   if (busy) return;
   busy = true;
-  refreshButton.disabled = stopButton.disabled = tesseract.disabled = matchMode.disabled = true;
+  setControls(false);
   try { await action(); }
   catch (error) { status.textContent = String(error); }
   finally {
     busy = false;
-    refreshButton.disabled = false;
-    stopButton.disabled = session === null;
-    tesseract.disabled = session !== null;
-    matchMode.disabled = false;
+    setControls(true);
   }
+}
+
+function showSettings(settings) {
+  saved = settings;
+  tesseract.value = settings.tesseract;
+  threePath.value = settings.three;
+  fourPath.value = settings.four;
+  matchMode.value = settings.mode;
+}
+
+function settingsChanged() {
+  return tesseract.value.trim() !== saved.tesseract || threePath.value !== saved.three || fourPath.value !== saved.four;
+}
+
+async function saveSettings() {
+  showSettings(await invoke("save_settings", { tesseract: tesseract.value, three: threePath.value, four: fourPath.value }));
 }
 
 async function refresh() {
@@ -45,9 +74,10 @@ async function refresh() {
     button.textContent = window.title;
     button.addEventListener("click", () => run(async () => {
       clearPreview();
+      if (settingsChanged()) await saveSettings();
       status.textContent = `キャプチャを開始しています: ${window.title}`;
-      await invoke("start_capture", { id: window.id, tesseract: tesseract.value, mode: matchMode.value });
-      session = { ...window, mode: matchMode.value };
+      await invoke("start_capture", { id: window.id });
+      session = { ...window };
       poll(session);
     }));
     item.append(button);
@@ -76,8 +106,7 @@ async function poll(target) {
   } catch (error) {
     if (session !== target) return;
     clearPreview();
-    stopButton.disabled = true;
-    if (!busy) tesseract.disabled = false;
+    if (!busy) setControls(true);
     status.textContent = String(error);
   }
 }
@@ -89,29 +118,38 @@ if (invoke) {
     await invoke("stop_capture");
     status.textContent = "キャプチャを停止しました。";
   }));
-  matchMode.addEventListener("change", () => {
-    const target = session;
-    if (target === null) return;
+  settingsForm.addEventListener("submit", (event) => {
+    event.preventDefault();
     run(async () => {
-      const mode = matchMode.value;
-      try {
-        await invoke("set_match_mode", { mode });
-        if (session === target) target.mode = mode;
-      } catch (error) {
-        if (session === target) matchMode.value = target.mode;
-        throw error;
-      }
+      await saveSettings();
+      status.textContent = "設定を保存しました。";
+    });
+  });
+  matchMode.addEventListener("change", () => run(async () => {
+    const mode = matchMode.value;
+    try {
+      await invoke("set_match_mode", { mode });
+      saved.mode = mode;
+    } catch (error) {
+      matchMode.value = saved.mode;
+      throw error;
+    }
+  }));
+  correctionForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    run(async () => {
+      const path = await invoke("correct_output", { mode: correctionMode.value, text: correctionText.value });
+      status.textContent = `手動修正を保存しました: ${path}`;
     });
   });
   run(async () => {
-    const paths = await invoke("output_paths");
-    tesseract.value = paths.tesseract;
-    document.querySelector("#three-path").textContent = paths.three;
-    document.querySelector("#four-path").textContent = paths.four;
-    document.querySelector("#obs-paths").hidden = false;
+    const view = await invoke("load_settings");
+    showSettings(view.settings);
+    tesseract.placeholder = `空欄なら自動検出: ${view.detectedTesseract}`;
     await refresh();
+    if (view.warning) status.textContent = view.warning;
   });
 } else {
-  refreshButton.disabled = tesseract.disabled = matchMode.disabled = true;
+  setControls(false);
   status.textContent = "キャプチャには Windows 上で起動した Tauri 開発版が必要です。";
 }

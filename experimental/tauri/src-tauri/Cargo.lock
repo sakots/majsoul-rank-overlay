@@ -1661,6 +1661,7 @@ dependencies = [
  "image",
  "majsoul-recognition",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "windows-capture",

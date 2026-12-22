@@ -1,6 +1,6 @@
 use std::{
     fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -8,7 +8,7 @@ use majsoul_recognition::{
     LiveReading, MatchMode,
     MatchMode::{FourPlayer, ThreePlayer},
     RankResult,
-    output::ObsOutput,
+    output::{self, Destinations, ObsOutput},
 };
 
 const ORIGINAL: RankResult = RankResult {
@@ -44,13 +44,75 @@ fn observe(output: &mut ObsOutput, at: u64, frame: LiveReading) -> io::Result<Op
     output.observe(Some(frame), Duration::from_secs(at))
 }
 
+fn destinations(directory: &Path) -> Destinations {
+    Destinations::new(directory.join("rank-3.txt"), directory.join("rank-4.txt"))
+        .expect("test destinations are valid")
+}
+
+#[test]
+fn destinations_must_be_two_distinct_absolute_files() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let three = folder.path().join("rank-3.txt");
+    assert!(Destinations::new("rank-3.txt".into(), folder.path().join("rank-4.txt")).is_err());
+    assert!(Destinations::new(three.clone(), three.clone()).is_err());
+    assert!(Destinations::new(three.clone(), folder.path().into()).is_err());
+    let valid = Destinations::new(three.clone(), folder.path().join("obs/rank-4.txt"))
+        .map_err(io::Error::other)?;
+    assert_eq!(valid.path(ThreePlayer), three);
+    assert_eq!(valid.path(FourPlayer), folder.path().join("obs/rank-4.txt"));
+    Ok(())
+}
+
+#[test]
+fn correction_rewrites_only_the_chosen_destination() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let three = folder.path().join("three/obs.txt");
+    let four = folder.path().join("four/obs.txt");
+    let targets = Destinations::new(three.clone(), four.clone()).map_err(io::Error::other)?;
+    assert_eq!(
+        output::correct(&targets, ThreePlayer, " 三麻 雀傑2 238/1400 ")?,
+        three
+    );
+    assert_eq!(fs::read(&three)?, "三麻 雀傑2 238/1400".as_bytes());
+    assert!(!four.exists());
+    assert_eq!(fs::read_dir(three.parent().unwrap())?.count(), 1);
+
+    for invalid in ["雀傑2\n238/1400", " 三麻 ", ""] {
+        let error = output::correct(&targets, ThreePlayer, invalid).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+    assert_eq!(fs::read(&three)?, "三麻 雀傑2 238/1400".as_bytes());
+    Ok(())
+}
+
+#[test]
+fn open_result_does_not_overwrite_a_correction() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let four = folder.path().join("rank-4.txt");
+    let mut output = ObsOutput::new(destinations(folder.path()), None);
+    let frame = result(ORIGINAL, Some(FourPlayer), Some(FourPlayer));
+    observe(&mut output, 0, frame)?;
+    assert_eq!(output.correct(FourPlayer, "雀傑1 700/1200")?, four);
+    assert_eq!(observe(&mut output, 1, frame)?, None);
+    assert_eq!(observe(&mut output, 2, frame)?, None);
+    assert_eq!(fs::read(&four)?, "四麻 雀傑1 700/1200".as_bytes());
+
+    // The next result is recognized normally.
+    observe(&mut output, 3, playing(None))?;
+    observe(&mut output, 4, playing(None))?;
+    observe(&mut output, 5, frame)?;
+    assert_eq!(observe(&mut output, 6, frame)?, Some(four.clone()));
+    assert_eq!(fs::read(&four)?, "四麻 雀傑1 673/1200".as_bytes());
+    Ok(())
+}
+
 #[test]
 fn entry_label_overrides_play_label_and_repeated_badge() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let three = folder.path().join("rank-3.txt");
     let four = folder.path().join("rank-4.txt");
     fs::write(&three, "三麻 前回の結果")?;
-    let mut output = ObsOutput::new(folder.path().into(), None);
+    let mut output = ObsOutput::new(destinations(folder.path()), None);
     observe(&mut output, 0, playing(Some(ThreePlayer)))?;
     let frame = result(ORIGINAL, Some(FourPlayer), Some(ThreePlayer));
     assert_eq!(observe(&mut output, 2, frame)?, None);
@@ -66,7 +128,7 @@ fn play_label_expires_at_sixty_seconds_but_survives_an_open_result() -> io::Resu
     let folder = tempfile::tempdir()?;
     let three = folder.path().join("rank-3.txt");
     let four = folder.path().join("rank-4.txt");
-    let mut output = ObsOutput::new(folder.path().into(), None);
+    let mut output = ObsOutput::new(destinations(folder.path()), None);
     let no_label = result(ORIGINAL, None, None);
     observe(&mut output, 0, playing(Some(ThreePlayer)))?;
     observe(&mut output, 60, no_label)?;
@@ -96,7 +158,7 @@ fn badge_fallback_needs_matching_consecutive_badges_and_a_stable_rank() -> io::R
     let folder = tempfile::tempdir()?;
     let three = folder.path().join("rank-3.txt");
     let four = folder.path().join("rank-4.txt");
-    let mut output = ObsOutput::new(folder.path().into(), None);
+    let mut output = ObsOutput::new(destinations(folder.path()), None);
     let initial = result(ORIGINAL, None, Some(ThreePlayer));
     let updated = result(UPDATED, None, Some(ThreePlayer));
     let conflicting = result(UPDATED, None, Some(FourPlayer));
@@ -123,7 +185,7 @@ fn manual_pick_recovers_an_open_auto_result_but_later_switches_wait() -> io::Res
     let four = directory.join("rank-4.txt");
     let isolated = folder.path().join("rank-3.txt");
     fs::write(&isolated, "本番の結果")?;
-    let mut output = ObsOutput::new(directory.clone(), None);
+    let mut output = ObsOutput::new(destinations(&directory), None);
     let no_label = result(ORIGINAL, None, None);
     observe(&mut output, 0, no_label)?;
     assert_eq!(observe(&mut output, 1, no_label)?, None);
@@ -154,7 +216,7 @@ fn a_result_opened_in_manual_mode_cannot_be_reassigned_before_close() -> io::Res
     let folder = tempfile::tempdir()?;
     let three = folder.path().join("rank-3.txt");
     let four = folder.path().join("rank-4.txt");
-    let mut output = ObsOutput::new(folder.path().into(), Some(FourPlayer));
+    let mut output = ObsOutput::new(destinations(folder.path()), Some(FourPlayer));
     let frame = result(ORIGINAL, Some(ThreePlayer), Some(ThreePlayer));
     observe(&mut output, 0, frame)?;
 
@@ -179,7 +241,7 @@ fn a_result_opened_in_manual_mode_cannot_be_reassigned_before_close() -> io::Res
 fn missing_or_unrecognized_frames_clear_the_pending_rank() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("rank-3.txt");
-    let mut output = ObsOutput::new(folder.path().into(), None);
+    let mut output = ObsOutput::new(destinations(folder.path()), None);
     let original = result(ORIGINAL, None, None);
     observe(&mut output, 0, original)?;
     observe(&mut output, 1, original)?;
@@ -205,7 +267,7 @@ fn missing_or_unrecognized_frames_clear_the_pending_rank() -> io::Result<()> {
 fn unchanged_bytes_are_not_replaced_even_when_a_later_match_settles() -> io::Result<()> {
     let folder = tempfile::tempdir()?;
     let four = folder.path().join("rank-4.txt");
-    let mut output = ObsOutput::new(folder.path().into(), Some(FourPlayer));
+    let mut output = ObsOutput::new(destinations(folder.path()), Some(FourPlayer));
     let frame = result(ORIGINAL, Some(ThreePlayer), Some(ThreePlayer));
     observe(&mut output, 0, frame)?;
     assert_eq!(observe(&mut output, 1, frame)?, Some(four.clone()));
