@@ -36,7 +36,7 @@ fn existing_results() -> Result<()> {
             1200,
         ),
         (
-            "captures/3players/result/result-expert-2-238.png",
+            "captures/3players/result/expert-2-238.png",
             ThreePlayer,
             "雀傑",
             2,
@@ -44,7 +44,7 @@ fn existing_results() -> Result<()> {
             1400,
         ),
         (
-            "captures/3players/result/result-expert-2-286.png",
+            "captures/3players/result/expert-2-286.png",
             ThreePlayer,
             "雀傑",
             2,
@@ -52,7 +52,7 @@ fn existing_results() -> Result<()> {
             1400,
         ),
         (
-            "captures/3players/result/result-expert-2-310.png",
+            "captures/3players/result/expert-2-310.png",
             ThreePlayer,
             "雀傑",
             2,
@@ -60,7 +60,7 @@ fn existing_results() -> Result<()> {
             1400,
         ),
         (
-            "captures/3players/result/result-adept-2-327.png",
+            "captures/3players/result/adept-2-327.png",
             ThreePlayer,
             "雀士",
             2,
@@ -68,7 +68,7 @@ fn existing_results() -> Result<()> {
             800,
         ),
         (
-            "captures/3players/result/result-adept-3-500.png",
+            "captures/3players/result/adept-3-500.png",
             ThreePlayer,
             "雀士",
             3,
@@ -76,7 +76,7 @@ fn existing_results() -> Result<()> {
             1000,
         ),
         (
-            "captures/3players/result/result-saint-3-4500.png",
+            "captures/3players/result/saint-3-4500.png",
             ThreePlayer,
             "雀聖",
             3,
@@ -84,7 +84,7 @@ fn existing_results() -> Result<()> {
             9000,
         ),
         (
-            "captures/4players/result/result-expert-1-673.png",
+            "captures/4players/result/expert-1-673.png",
             FourPlayer,
             "雀傑",
             1,
@@ -92,7 +92,7 @@ fn existing_results() -> Result<()> {
             1200,
         ),
         (
-            "captures/4players/result/result-expert-1-503.png",
+            "captures/4players/result/expert-1-503.png",
             FourPlayer,
             "雀傑",
             1,
@@ -100,7 +100,7 @@ fn existing_results() -> Result<()> {
             1200,
         ),
         (
-            "captures/4players/result/result-novice-2-promotion.png",
+            "captures/4players/result/novice-2-promotion.png",
             FourPlayer,
             "初心",
             2,
@@ -108,7 +108,7 @@ fn existing_results() -> Result<()> {
             80,
         ),
         (
-            "captures/4players/result/result-adept-2-774.png",
+            "captures/4players/result/adept-2-774.png",
             FourPlayer,
             "雀士",
             2,
@@ -116,7 +116,7 @@ fn existing_results() -> Result<()> {
             800,
         ),
         (
-            "captures/4players/result/result-adept-3-500.png",
+            "captures/4players/result/adept-3-500.png",
             FourPlayer,
             "雀士",
             3,
@@ -124,7 +124,7 @@ fn existing_results() -> Result<()> {
             1000,
         ),
         (
-            "captures/4players/result/result-master-1-326.png",
+            "captures/4players/result/master-1-326.png",
             FourPlayer,
             "雀豪",
             1,
@@ -132,7 +132,7 @@ fn existing_results() -> Result<()> {
             2800,
         ),
         (
-            "captures/3players/result/result-master-2-1600.png",
+            "captures/3players/result/master-2-1600.png",
             ThreePlayer,
             "雀豪",
             2,
@@ -141,7 +141,7 @@ fn existing_results() -> Result<()> {
         ),
         // Short ultrawide frame: thin badge outlines need Lanczos3 upscaling.
         (
-            "captures/4players/result/result-expert-3-1000.png",
+            "captures/4players/result/expert-3-1000.png",
             FourPlayer,
             "雀傑",
             3,
@@ -187,14 +187,14 @@ fn real_frames_update_only_the_corresponding_obs_files() -> Result<()> {
     for (playing, result, mode, file, expected) in [
         (
             "captures/3players/in-play/east-1b.png",
-            "captures/3players/result/result-expert-2-286.png",
+            "captures/3players/result/expert-2-286.png",
             ThreePlayer,
             "rank-3.txt",
             "三麻 雀傑2 286/1400",
         ),
         (
             "captures/4players/in-play/east-1a-ok.png",
-            "captures/4players/result/result-master-1-326.png",
+            "captures/4players/result/master-1-326.png",
             FourPlayer,
             "rank-4.txt",
             "四麻 雀豪1 326/2800",
@@ -238,7 +238,7 @@ fn in_play_and_cropped_frames_do_not_invoke_ocr() -> Result<()> {
     for file in [
         "captures/3players/in-play/east-1b.png",
         "captures/4players/in-play-friendly.png",
-        "captures/4players/result/result-novice-1-cropped.png",
+        "captures/4players/result/novice-1-cropped.png",
     ] {
         assert_eq!(
             recognizer.read_file(&images().join(file))?,
