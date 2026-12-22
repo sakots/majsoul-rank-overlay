@@ -100,6 +100,11 @@ function updateThumbnails() {
   });
 }
 
+function shortTitle(title) {
+  const characters = Array.from(title);
+  return characters.length > 40 ? `${characters.slice(0, 39).join("")}…` : title;
+}
+
 async function refresh() {
   const windows = await invoke("list_windows");
   windowsList.replaceChildren();
@@ -113,12 +118,14 @@ async function refresh() {
     thumbnail.className = "thumbnail";
     thumbnail.dataset.id = window.id;
     const title = document.createElement("span");
+    title.className = "window-title";
     title.textContent = window.title;
+    button.title = window.title;
     button.append(thumbnail, title);
     button.addEventListener("click", () => run(async () => {
       clearPreview();
       if (settingsChanged()) await saveSettings();
-      status.textContent = `キャプチャを開始しています: ${window.title}`;
+      status.textContent = `キャプチャを開始しています: ${shortTitle(window.title)}`;
       await invoke("start_capture", { id: window.id });
       session = { ...window };
       poll(session);
@@ -141,7 +148,7 @@ async function poll(target) {
       preview.src = previewUrl;
       preview.hidden = false;
       if (previous) URL.revokeObjectURL(previous);
-      status.textContent = `キャプチャ中: ${target.title}`;
+      status.textContent = `キャプチャ中: ${shortTitle(target.title)}`;
     }
     const message = await invoke("recognition_status").catch(String);
     if (session !== target) return;
