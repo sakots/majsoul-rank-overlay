@@ -6,7 +6,10 @@ use std::{
     env,
     ffi::OsString,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -15,7 +18,12 @@ use live::{CAPTURE_CLOSED, Recognition, Sampler};
 use majsoul_recognition::output::{self, ObsOutput};
 use serde::Serialize;
 use settings::{AppSettings, MatchSelection, SettingsStore};
-use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Response};
+use tauri::{
+    AppHandle, Manager, State, WebviewWindow, WindowEvent,
+    ipc::Response,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+};
 use thumbnails::{Slot, Thumbnails};
 use windows_capture::{
     capture::{CaptureControl, Context, GraphicsCaptureApiHandler},
@@ -81,13 +89,19 @@ fn windows() -> Result<Vec<(WindowEntry, Window)>, String> {
     Ok(entries)
 }
 
+/// False while the main window sits in the tray; no preview JPEG is made then.
+#[derive(Clone)]
+struct PreviewVisible(Arc<AtomicBool>);
+
 struct CaptureFlags {
     latest: LatestFrame,
     sampler: Sampler,
+    visible: PreviewVisible,
 }
 
 struct Preview {
     latest: LatestFrame,
+    visible: PreviewVisible,
     sampler: Option<Sampler>,
     last_preview: Option<Instant>,
     preview_rgb: Vec<u8>,
@@ -117,6 +131,7 @@ impl GraphicsCaptureApiHandler for Preview {
     fn new(context: Context<Self::Flags>) -> Result<Self, Self::Error> {
         Ok(Self {
             latest: context.flags.latest,
+            visible: context.flags.visible,
             sampler: Some(context.flags.sampler),
             last_preview: None,
             preview_rgb: Vec::new(),
@@ -134,9 +149,10 @@ impl GraphicsCaptureApiHandler for Preview {
         }
 
         let now = Instant::now();
-        let preview_due = self
-            .last_preview
-            .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(200));
+        let preview_due = self.visible.0.load(Ordering::Relaxed)
+            && self
+                .last_preview
+                .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(200));
         let sample_buffer = self
             .sampler
             .as_ref()
@@ -302,6 +318,7 @@ async fn start_capture(
     app: AppHandle,
     state: State<'_, CaptureState>,
     store: State<'_, SettingsStore>,
+    visible: State<'_, PreviewVisible>,
 ) -> Result<(), String> {
     let mut current = state
         .lock()
@@ -335,6 +352,7 @@ async fn start_capture(
         CaptureFlags {
             latest: Arc::clone(&latest),
             sampler,
+            visible: visible.inner().clone(),
         },
     );
     let capture = Preview::start_free_threaded(settings).map_err(|error| error.to_string())?;
@@ -411,14 +429,74 @@ async fn preview_frame(state: State<'_, CaptureState>) -> Result<Response, Strin
     Ok(Response::new(bytes))
 }
 
+fn set_main_visible(app: &AppHandle, visible: bool) {
+    app.state::<PreviewVisible>()
+        .0
+        .store(visible, Ordering::Relaxed);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = if visible {
+            window
+                .show()
+                .and_then(|()| window.unminimize())
+                .and_then(|()| window.set_focus())
+        } else {
+            window.hide()
+        };
+    }
+}
+
+fn quit(app: &AppHandle) {
+    if let Ok(mut current) = app.state::<CaptureState>().lock() {
+        let _ = stop(current.take());
+    }
+    app.exit(0);
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(CaptureState::default())
         .manage(Thumbnails::default())
+        .manage(PreviewVisible(Arc::new(AtomicBool::new(true))))
         .setup(|app| {
             let directory = app.path().app_local_data_dir()?;
             app.manage(SettingsStore::load(&directory));
+            let show = MenuItem::with_id(app, "show", "メイン画面", true, None::<&str>)?;
+            let exit = MenuItem::with_id(app, "quit", "終了", true, None::<&str>)?;
+            let menu =
+                Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &exit])?;
+            TrayIconBuilder::with_id("main")
+                .icon(
+                    app.default_window_icon()
+                        .cloned()
+                        .ok_or("アプリアイコンがありません。")?,
+                )
+                .tooltip("雀魂段位メーター（Tauri開発版）")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => set_main_visible(app, true),
+                    "quit" => quit(app),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        set_main_visible(tray.app_handle(), true);
+                    }
+                })
+                .build(app)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing keeps capture and OBS output running from the tray.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                set_main_visible(window.app_handle(), false);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             list_windows,
