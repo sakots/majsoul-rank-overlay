@@ -97,6 +97,15 @@ cargo tauri dev
 
 雀魂を開いて一覧を更新し、タイトルをクリックまたは Enter で選びます。選択したウィンドウがプレビューに表示され、「停止」やウィンドウを閉じる操作でプレビューが止まることを確認します。
 
+GUIとは別に、Rustの認識処理を保存済み画像で確認できます。Tesseract 5（英語データ付き）を用意し、リポジトリのルートから実行します。
+
+```powershell
+cargo run --manifest-path experimental/tauri/recognition/Cargo.toml -- images/templates tesseract images/captures/3players/result-saint-3-4500.png
+cargo test --manifest-path experimental/tauri/recognition/Cargo.toml
+```
+
+第2引数には `tesseract.exe` のフルパスも指定できます。テストで別パスを使う場合は `TESSERACT_PATH` に設定してください。画像ごとに終局検出・段位・更新後ポイント・三麻／四麻の判定結果を返します。判定できなかった項目は未確定となり、OBS用ファイルには書き込みません。
+
 - [Windows実機での検証](docs/windows-verification.md)
 - [配布ファイルを作る](docs/windows-packaging.md)
 
