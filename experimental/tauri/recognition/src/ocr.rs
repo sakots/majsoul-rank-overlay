@@ -74,7 +74,11 @@ fn parse_points(text: &str, limit: u32) -> Option<u32> {
 }
 
 fn recognize(tesseract: &OsStr, png: &[u8], segmentation: &str) -> Result<String> {
-    let mut child = Command::new(tesseract)
+    let mut command = Command::new(tesseract);
+    // A GUI host has no console, so Windows would open one for every OCR run.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let mut child = command
         .args([
             "stdin",
             "stdout",

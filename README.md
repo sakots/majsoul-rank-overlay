@@ -85,7 +85,7 @@ Windows 11では、ウィンドウ選択・メイン・設定画面がWindowsの
 
 ### Tauri開発版（Windows）
 
-現行のC#版とは別に、ウィンドウキャプチャ・終局認識・OBS出力を試す開発版です。アプリIDは `jp.sakots.majsoul-rank-meter.tauri-dev` で、C#版を終了せずに起動できます。選択前のウィンドウ画像は取得しません。自動更新は行わず、C#版の設定や出力先にも触れません。
+現行のC#版とは別に、ウィンドウキャプチャ・終局認識・OBS出力を試す開発版です。アプリIDは `jp.sakots.majsoul-rank-meter.tauri-dev` で、C#版を終了せずに起動できます。選択前のウィンドウ画像は取得しません。自動更新は行わず、C#版の設定や出力先にも触れません。インストーラーを作って使う場合は[配布ファイルを作る](docs/windows-packaging.md#tauri開発版のインストーラー)を参照してください。
 
 Windowsで [Tauriの開発要件](https://v2.tauri.app/start/prerequisites/) を満たしたうえで、リポジトリのルートから実行します。
 
