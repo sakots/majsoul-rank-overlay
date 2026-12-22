@@ -1,5 +1,6 @@
 mod live;
 mod settings;
+mod thumbnails;
 
 use std::{
     env,
@@ -14,7 +15,8 @@ use live::{CAPTURE_CLOSED, Recognition, Sampler};
 use majsoul_recognition::output::{self, ObsOutput};
 use serde::Serialize;
 use settings::{AppSettings, MatchSelection, SettingsStore};
-use tauri::{AppHandle, Manager, State, ipc::Response};
+use tauri::{AppHandle, Manager, State, WebviewWindow, ipc::Response};
+use thumbnails::{Slot, Thumbnails};
 use windows_capture::{
     capture::{CaptureControl, Context, GraphicsCaptureApiHandler},
     frame::Frame,
@@ -219,6 +221,24 @@ async fn list_windows() -> Result<Vec<WindowEntry>, String> {
 }
 
 #[tauri::command]
+async fn show_thumbnails(
+    slots: Vec<Slot>,
+    window: WebviewWindow,
+    thumbnails: State<'_, Thumbnails>,
+) -> Result<(), String> {
+    let owner = window
+        .hwnd()
+        .map_err(|error| format!("サムネイルを表示できません: {error}"))?
+        .0;
+    thumbnails.show(owner, &slots, || {
+        Ok(windows()?
+            .into_iter()
+            .map(|(entry, window)| (entry.id, window.as_raw_hwnd()))
+            .collect())
+    })
+}
+
+#[tauri::command]
 async fn load_settings(store: State<'_, SettingsStore>) -> Result<SettingsView, String> {
     Ok(SettingsView {
         settings: store.lock()?.clone(),
@@ -394,6 +414,7 @@ async fn preview_frame(state: State<'_, CaptureState>) -> Result<Response, Strin
 fn main() {
     tauri::Builder::default()
         .manage(CaptureState::default())
+        .manage(Thumbnails::default())
         .setup(|app| {
             let directory = app.path().app_local_data_dir()?;
             app.manage(SettingsStore::load(&directory));
@@ -401,6 +422,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             list_windows,
+            show_thumbnails,
             load_settings,
             save_settings,
             correct_output,

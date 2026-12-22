@@ -17,6 +17,8 @@ const correctionMode = document.querySelector("#correction-mode");
 const correctionText = document.querySelector("#correction-text");
 const recognitionStatus = document.querySelector("#recognition-status");
 let session = null;
+let thumbnailRequest = 0;
+let shownSlots = "";
 let saved = null;
 let previewUrl;
 let busy = false;
@@ -65,13 +67,53 @@ async function saveSettings() {
   showSettings(await invoke("save_settings", { tesseract: tesseract.value, three: threePath.value, four: fourPath.value }));
 }
 
+// Slots fully visible inside the list, in physical pixels of the window's client area.
+function thumbnailSlots() {
+  const scale = window.devicePixelRatio;
+  const list = windowsList.getBoundingClientRect();
+  const left = Math.max(list.left + windowsList.clientLeft, 0);
+  const top = Math.max(list.top + windowsList.clientTop, 0);
+  const right = Math.min(list.left + windowsList.clientLeft + windowsList.clientWidth, window.innerWidth);
+  const bottom = Math.min(list.top + windowsList.clientTop + windowsList.clientHeight, window.innerHeight);
+  const slots = [];
+  for (const slot of windowsList.querySelectorAll(".thumbnail")) {
+    const rect = slot.getBoundingClientRect();
+    if (rect.width <= 0 || rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) continue;
+    const x = Math.round(rect.left * scale);
+    const y = Math.round(rect.top * scale);
+    slots.push({ id: slot.dataset.id, x, y, width: Math.round(rect.right * scale) - x, height: Math.round(rect.bottom * scale) - y });
+  }
+  return slots;
+}
+
+function updateThumbnails() {
+  if (thumbnailRequest) return;
+  thumbnailRequest = requestAnimationFrame(async () => {
+    thumbnailRequest = 0;
+    const slots = thumbnailSlots();
+    const key = JSON.stringify(slots);
+    if (key === shownSlots) return;
+    shownSlots = key;
+    try { await invoke("show_thumbnails", { slots }); }
+    catch (error) { shownSlots = ""; status.textContent = String(error); }
+  });
+}
+
 async function refresh() {
   const windows = await invoke("list_windows");
   windowsList.replaceChildren();
+  // Re-register every thumbnail; window IDs may now point at new windows.
+  shownSlots = "";
+  await invoke("show_thumbnails", { slots: [] });
   for (const window of windows) {
     const item = document.createElement("li");
     const button = document.createElement("button");
-    button.textContent = window.title;
+    const thumbnail = document.createElement("span");
+    thumbnail.className = "thumbnail";
+    thumbnail.dataset.id = window.id;
+    const title = document.createElement("span");
+    title.textContent = window.title;
+    button.append(thumbnail, title);
     button.addEventListener("click", () => run(async () => {
       clearPreview();
       if (settingsChanged()) await saveSettings();
@@ -83,6 +125,7 @@ async function refresh() {
     item.append(button);
     windowsList.append(item);
   }
+  updateThumbnails();
   if (session === null) status.textContent = windows.length ? "一覧からキャプチャ対象を選択してください。" : "選べるウィンドウがありません。";
 }
 
@@ -113,6 +156,10 @@ async function poll(target) {
 
 if (invoke) {
   refreshButton.addEventListener("click", () => run(refresh));
+  windowsList.addEventListener("scroll", updateThumbnails, { passive: true });
+  window.addEventListener("scroll", updateThumbnails, { passive: true });
+  window.addEventListener("resize", updateThumbnails);
+  new ResizeObserver(updateThumbnails).observe(document.body);
   stopButton.addEventListener("click", () => run(async () => {
     clearPreview();
     await invoke("stop_capture");
