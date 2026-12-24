@@ -133,6 +133,14 @@ internal sealed class MainForm : Form
         _height.Value = region.Height;
     }
 
+    /// <summary>Called from a thread pool thread when the app is launched again.</summary>
+    internal void ShowFromAnotherLaunch()
+    {
+        // Throws before the handle exists or after the form closed; the launch is ignored then.
+        try { BeginInvoke((Action)ShowMainWindow); }
+        catch (InvalidOperationException) { }
+    }
+
     private void ShowMainWindow()
     {
         if (_exiting) return;
